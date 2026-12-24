@@ -108,3 +108,70 @@ test("malformed route data fails clearly instead of fabricating a real route", (
     assert.throws(() => makeRoute(data), /경로/);
   }
 });
+
+import {
+  buildRoute,
+  makeCurvedRoute,
+  routeFromOsrm,
+  haversineMeters,
+  isValidCoordinate,
+  Journey as JourneyV3,
+} from "../src/journey.js";
+
+test("v3: custom OSRM routes and curved fallback routes connect the chosen endpoints", () => {
+  const origin = [126.9707, 37.5547];
+  const destination = [126.977, 37.5796];
+  const curved = makeCurvedRoute(origin, destination, 20);
+  assert.equal(curved.coordinates.length, 21);
+  assert.deepEqual(curved.coordinates[0], origin);
+  assert.deepEqual(curved.coordinates.at(-1), destination);
+  assert.ok(curved.distance > haversineMeters(origin, destination));
+  assert.equal(curved.guidance(curved.distance).type, "arrived");
+  const osrm = routeFromOsrm(
+    {
+      code: "Ok",
+      routes: [
+        {
+          geometry: {
+            coordinates: [
+              [126.9707, 37.5547],
+              [126.974, 37.566],
+              [126.977, 37.5796],
+            ],
+          },
+        },
+      ],
+    },
+    origin,
+    destination,
+  );
+  assert.equal(osrm.coordinates[0][0], origin[0]);
+  assert.equal(osrm.coordinates.at(-1)[1], destination[1]);
+  assert.ok(osrm.distance > 2000);
+  assert.throws(() => routeFromOsrm({ code: "NoRoute" }, origin, destination), /경로/);
+  assert.throws(() => buildRoute([[0, 0]]), /경로/);
+  assert.equal(isValidCoordinate([200, 10]), false);
+});
+
+test("v3: Journey custom speed and realtime elapsed sync", () => {
+  const j = new JourneyV3(4000, 200);
+  j.toggle();
+  j.update(5);
+  assert.equal(j.traveled, 1000);
+  const live = new JourneyV3(4000, 4000 / 600);
+  live.syncElapsed(0, 600);
+  assert.equal(live.state, "ready");
+  live.syncElapsed(300, 600);
+  assert.equal(live.state, "running");
+  assert.equal(live.traveled, 2000);
+  live.syncElapsed(600, 600);
+  assert.equal(live.state, "arrived");
+  assert.equal(live.remaining, 0);
+  live.syncElapsed(1200, 600);
+  assert.equal(live.progress, 1);
+  live.syncElapsed(-5, 600);
+  assert.equal(live.progress, 0);
+  j.seek(0.25);
+  assert.equal(j.state, "running");
+  assert.equal(j.remaining, 3000);
+});

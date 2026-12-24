@@ -11,26 +11,38 @@ export function project([longitude, latitude]) {
 export function angleDifference(from, to) {
   return ((to - from + 540) % 360) - 180;
 }
-export function makeRoute(response) {
-  const raw =
-    response?.code === "Ok" && response.routes?.[0]?.geometry?.coordinates;
+export function isValidCoordinate(p) {
+  return (
+    Array.isArray(p) &&
+    p.length >= 2 &&
+    Number.isFinite(p[0]) &&
+    Number.isFinite(p[1]) &&
+    Math.abs(p[0]) <= 180 &&
+    Math.abs(p[1]) <= 90
+  );
+}
+export function haversineMeters(a, b) {
+  const [lon1, lat1] = a,
+    [lon2, lat2] = b;
+  const dLat = (lat2 - lat1) * radians,
+    dLon = (lon2 - lon1) * radians;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * radians) * Math.cos(lat2 * radians) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+export function buildRoute(input) {
   if (
-    !Array.isArray(raw) ||
-    raw.length < 2 ||
-    raw.some(
-      (p) =>
-        !Array.isArray(p) ||
-        p.length < 2 ||
-        !p.every(Number.isFinite) ||
-        Math.abs(p[0] - HOME[0]) > 0.1 ||
-        Math.abs(p[1] - HOME[1]) > 0.1,
-    )
-  ) {
+    !Array.isArray(input) ||
+    input.length < 2 ||
+    input.some((p) => !isValidCoordinate(p))
+  )
     throw new Error("저장한 배달 경로를 읽을 수 없습니다.");
-  }
-  const coordinates = [HOME, ...raw, STATION].filter(
+  const coordinates = input.filter(
     (p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1],
   );
+  if (coordinates.length < 2 || haversineMeters(coordinates[0], coordinates.at(-1)) < 1)
+    throw new Error("배달 경로가 너무 짧습니다.");
   const points = coordinates.map(project);
   const cumulative = [0];
   const bearings = [];
@@ -88,6 +100,57 @@ export function makeRoute(response) {
   };
   return route;
 }
+export function makeRoute(response) {
+  const raw =
+    response?.code === "Ok" && response.routes?.[0]?.geometry?.coordinates;
+  if (
+    !Array.isArray(raw) ||
+    raw.length < 2 ||
+    raw.some(
+      (p) =>
+        !Array.isArray(p) ||
+        p.length < 2 ||
+        !p.every(Number.isFinite) ||
+        Math.abs(p[0] - HOME[0]) > 0.1 ||
+        Math.abs(p[1] - HOME[1]) > 0.1,
+    )
+  ) {
+    throw new Error("저장한 배달 경로를 읽을 수 없습니다.");
+  }
+  return buildRoute([HOME, ...raw, STATION]);
+}
+export function routeFromOsrm(response, origin, destination) {
+  const raw =
+    response?.code === "Ok" && response.routes?.[0]?.geometry?.coordinates;
+  if (
+    !Array.isArray(raw) ||
+    raw.length < 2 ||
+    raw.some((p) => !isValidCoordinate(p))
+  ) {
+    throw new Error("실제 배달 경로를 읽을 수 없습니다.");
+  }
+  return buildRoute([origin, ...raw, destination]);
+}
+export function makeCurvedRoute(origin, destination, count = 30) {
+  if (!isValidCoordinate(origin) || !isValidCoordinate(destination))
+    throw new Error("배달 경로를 만들 수 없습니다.");
+  const [x1, y1] = origin,
+    [x2, y2] = destination;
+  const dx = x2 - x1,
+    dy = y2 - y1;
+  const cx = (x1 + x2) / 2 - dy * 0.14,
+    cy = (y1 + y2) / 2 + dx * 0.14;
+  const coordinates = [];
+  for (let i = 0; i <= count; i++) {
+    const t = i / count,
+      u = 1 - t;
+    coordinates.push([
+      u * u * x1 + 2 * u * t * cx + t * t * x2,
+      u * u * y1 + 2 * u * t * cy + t * t * y2,
+    ]);
+  }
+  return buildRoute(coordinates);
+}
 function line(coordinates) {
   if (coordinates.length < 2) coordinates = [coordinates[0], coordinates[0]];
   return {
@@ -97,13 +160,17 @@ function line(coordinates) {
   };
 }
 export class Journey {
-  constructor(distance) {
+  constructor(distance, speed = SPEED) {
     this.distance = distance;
+    this.speed = Number.isFinite(speed) && speed > 0 ? speed : SPEED;
     this.reset();
   }
   reset() {
     this.traveled = 0;
     this.state = "ready";
+  }
+  setSpeed(speed) {
+    if (Number.isFinite(speed) && speed > 0) this.speed = speed;
   }
   toggle() {
     if (this.state !== "arrived")
@@ -116,10 +183,23 @@ export class Journey {
     else if (this.state !== "running")
       this.state = this.traveled === 0 ? "ready" : "paused";
   }
+  syncElapsed(elapsedSeconds, durationSeconds) {
+    if (
+      !Number.isFinite(elapsedSeconds) ||
+      !Number.isFinite(durationSeconds) ||
+      durationSeconds <= 0
+    )
+      return;
+    const progress = Math.min(1, Math.max(0, elapsedSeconds / durationSeconds));
+    this.traveled = progress * this.distance;
+    if (progress >= 1) this.state = "arrived";
+    else if (progress <= 0) this.state = "ready";
+    else this.state = "running";
+  }
   update(seconds) {
     if (this.state !== "running" || !Number.isFinite(seconds) || seconds <= 0)
       return;
-    this.traveled = Math.min(this.distance, this.traveled + SPEED * seconds);
+    this.traveled = Math.min(this.distance, this.traveled + this.speed * seconds);
     if (this.traveled >= this.distance) this.state = "arrived";
   }
   get remaining() {

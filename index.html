@@ -7,12 +7,37 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#15171c" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="뛰는 사신" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta
       name="description"
-      content="파주의 실제 지도 위, 작은 산타 전령이 당신의 편지를 전합니다."
+      content="지도 위를 달리는 전령이 당신의 마음을 전합니다. 링크 하나만 보내면 편지가 실제 경로를 따라 도착해요."
     />
-    <title>뛰는 사신 — 마음을 전하는 길</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="뛰는 사신" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content="뛰는 사신 — 마음이 달려가는 편지" />
+    <meta
+      property="og:description"
+      content="지도 위를 달리는 전령이 당신의 마음을 전합니다. 링크 하나만 보내면 편지가 실제 경로를 따라 도착해요."
+    />
+    <meta property="og:url" content="https://chatting-6339f.web.app/" />
+    <meta property="og:image" content="https://chatting-6339f.web.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="뛰는 사신 — 마음이 달려가는 편지" />
+    <meta
+      name="twitter:description"
+      content="지도 위를 달리는 전령이 당신의 마음을 전합니다. 링크 하나만 보내면 편지가 실제 경로를 따라 도착해요."
+    />
+    <meta name="twitter:image" content="https://chatting-6339f.web.app/og-image.png" />
+    <title>뛰는 사신 — 마음이 달려가는 편지</title>
   </head>
   <body>
     <main id="app" aria-label="뛰는 사신 편지 배달 내비게이션">
@@ -30,9 +55,20 @@
             aria-label="전체 배달 경로 보기"
             data-icon="back"
           ></button>
-          <span class="stop-dot home-dot"></span><span>다율동 우리 집</span
-          ><span class="route-separator">→</span
-          ><span class="stop-dot station-dot"></span><span>운정중앙역</span>
+          <div class="route-heading-copy">
+            <div class="route-people" id="route-people">
+              <span id="route-sender">다율동</span
+              ><span class="route-separator">→</span
+              ><span id="route-recipient">운정중앙역</span>
+            </div>
+            <div class="route-places">
+              <span class="stop-dot home-dot"></span
+              ><span id="route-from">다율동 우리 집</span
+              ><span class="route-separator">→</span
+              ><span class="stop-dot station-dot"></span
+              ><span id="route-to">운정중앙역</span>
+            </div>
+          </div>
         </div>
         <div class="guidance-body">
           <div id="turn-icon" class="turn-icon" data-icon="straight"></div>
@@ -45,7 +81,9 @@
         <div class="guidance-foot">
           <span data-icon="mail"></span
           ><span id="guide-caption">당신의 마음을 품고, 운정중앙역으로</span
-          ><span class="delivery-id">DELIVERY 001</span>
+          ><span id="mode-badge" class="mode-badge">미리보기</span
+          ><span id="fallback-badge" class="fallback-badge" hidden>대체 경로</span
+          ><span class="delivery-id" id="delivery-id">DELIVERY 001</span>
         </div>
       </header>
       <div class="desktop-wordmark" aria-hidden="true">
@@ -93,6 +131,17 @@
       >
         <span data-icon="locate"></span>내 위치로
       </button>
+      <button id="mailbox-open" class="mailbox-open" aria-label="우편함 열기">
+        <span data-icon="inbox"></span>
+        <span id="mailbox-count" class="mailbox-count" hidden></span>
+      </button>
+      <button id="compose-open" class="compose-open" aria-label="편지 쓰기">
+        <span data-icon="compose"></span>편지 쓰기
+      </button>
+      <div id="pick-banner" class="pick-banner" role="status" hidden>
+        <span id="pick-text">지도를 눌러 출발지를 정해주세요</span>
+        <button type="button" id="pick-cancel">취소</button>
+      </div>
       <div class="map-credit">
         <a
           href="https://www.openstreetmap.org/copyright"
@@ -123,6 +172,15 @@
             data-icon="play"
             disabled
           ></button>
+          <button
+            id="skip-arrival"
+            class="skip-arrival"
+            type="button"
+            aria-label="지금 도착 보기"
+            hidden
+          >
+            <span data-icon="arrived"></span>지금 도착 보기
+          </button>
           <div class="slider-wrap">
             <input
               id="scrubber"
@@ -142,7 +200,7 @@
           </div>
         </div>
         <div class="bar-footer">
-          <span><i></i>80m/s의 작은 기적</span
+          <span><i></i><span id="speed-caption">80m/s의 작은 기적</span></span
           ><span>한 걸음마다, 마음 가까이</span>
         </div>
       </section>
@@ -152,8 +210,17 @@
         <p id="error-message"></p>
         <button id="reload">다시 열기</button>
       </div>
+      <div id="link-error" class="link-error-overlay" role="alert" hidden>
+        <div class="link-error-card">
+          <span data-icon="mail"></span>
+          <h2>편지 링크를 열 수 없어요</h2>
+          <p id="link-error-message"></p>
+          <button id="link-error-home">기본 데모로 돌아가기</button>
+        </div>
+      </div>
     </main>
-    <dialog id="letter-dialog" aria-labelledby="letter-title">
+
+    <dialog id="letter-dialog" class="letter-dialog" tabindex="-1" aria-labelledby="letter-title">
       <button
         id="close-letter"
         class="close-letter icon-button"
@@ -167,18 +234,255 @@
         <div class="envelope-front"></div>
         <div class="envelope-seal">♥</div>
       </div>
-      <p class="letter-kicker">운정중앙역에 마음이 도착했어요</p>
+      <p class="letter-kicker" id="letter-kicker">운정중앙역에 마음이 도착했어요</p>
       <h2 id="letter-title">오늘도, 잘 도착했어.</h2>
-      <p class="letter-body">
-        바쁜 하루 속에서도<br />네 생각이 나서 편지를 보냈어.<br /><br />조금
-        돌아오고, 조금 느렸지만<br />전하고 싶은 마음만큼은 그대로야.<br /><br />오늘
-        하루도 수고했어.<br />우리, 곧 만나자.
-      </p>
-      <p class="letter-sign">다율동에서, 마음을 담아</p>
-      <button id="letter-restart" class="letter-restart">
-        <span data-icon="restart"></span>다시 달리기
-      </button>
+      <p class="letter-body" id="letter-body"></p>
+      <div class="letter-meta">
+        <div>
+          <small>보낸 사람</small><strong id="letter-sender">다율동</strong>
+        </div>
+        <div>
+          <small>받는 사람</small><strong id="letter-recipient">운정중앙역</strong>
+        </div>
+        <div class="wide">
+          <small>배달 경로</small><strong id="letter-route">다율동 우리 집 → 운정중앙역</strong>
+        </div>
+        <div class="wide">
+          <strong id="letter-stats">총 4.2km · 53초</strong>
+        </div>
+      </div>
+      <p class="letter-sign" id="letter-sign">다율동에서, 마음을 담아</p>
+      <div class="letter-actions">
+        <button id="letter-reply" class="letter-reply">
+          <span data-icon="reply"></span>나도 답장 보내기
+        </button>
+        <button id="letter-restart" class="letter-restart">
+          <span data-icon="refresh"></span
+          ><span id="letter-restart-label">다시 달리기</span>
+        </button>
+      </div>
     </dialog>
+
+    <dialog id="compose-dialog" class="compose-dialog" tabindex="-1" aria-labelledby="compose-title">
+      <form id="compose-form" novalidate>
+        <header class="compose-head">
+          <div>
+            <h2 id="compose-title">편지 쓰기</h2>
+            <p id="compose-subtitle">링크 하나면 마음이 달려갑니다</p>
+          </div>
+          <button
+            type="button"
+            id="compose-close"
+            class="icon-button compose-close"
+            aria-label="편지 쓰기 닫기"
+            data-icon="close"
+          ></button>
+        </header>
+
+        <div id="compose-edit" class="compose-body">
+          <div class="field-row">
+            <label class="field">
+              <span>보내는 사람</span>
+              <input
+                id="c-sender"
+                type="text"
+                maxlength="20"
+                autocomplete="off"
+                placeholder="예: 원희"
+              />
+            </label>
+            <label class="field">
+              <span>받는 사람</span>
+              <input
+                id="c-recipient"
+                type="text"
+                maxlength="20"
+                autocomplete="off"
+                placeholder="예: 지영"
+              />
+            </label>
+          </div>
+
+          <section class="route-picker" aria-label="출발지와 도착지">
+            <div class="endpoint" id="ep-origin">
+              <span class="stop-dot home-dot"></span>
+              <div class="ep-copy">
+                <small>출발지</small>
+                <strong id="c-origin-name">다율동 우리 집</strong>
+              </div>
+              <button type="button" class="ep-change" data-endpoint="origin">
+                변경
+              </button>
+            </div>
+            <div class="endpoint" id="ep-dest">
+              <span class="stop-dot station-dot"></span>
+              <div class="ep-copy">
+                <small>도착지</small>
+                <strong id="c-dest-name">운정중앙역</strong>
+              </div>
+              <button type="button" class="ep-change" data-endpoint="dest">
+                변경
+              </button>
+            </div>
+
+            <div id="place-panel" class="place-panel" hidden>
+              <div class="place-panel-head">
+                <strong id="place-panel-title">출발지 찾기</strong>
+                <button
+                  type="button"
+                  id="place-panel-close"
+                  class="icon-button"
+                  aria-label="장소 찾기 닫기"
+                  data-icon="close"
+                ></button>
+              </div>
+              <div class="place-search-row">
+                <div class="search-field">
+                  <span data-icon="search"></span>
+                  <input
+                    id="c-search"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="장소 검색 (예: 서울역, 경복궁)"
+                    aria-label="장소 검색"
+                  />
+                </div>
+                <button type="button" id="c-geolocate">
+                  <span data-icon="locate"></span>내 위치
+                </button>
+              </div>
+              <div id="c-search-status" class="place-status" role="status" hidden></div>
+              <ul id="c-results" class="place-results"></ul>
+              <div class="place-actions">
+                <button type="button" id="c-pick-map">
+                  <span data-icon="pin"></span>지도에서 직접 찍기
+                </button>
+                <button type="button" id="c-place-cancel">닫기</button>
+              </div>
+            </div>
+
+            <div class="preset-row" aria-label="빠른 경로">
+              <button
+                type="button"
+                class="chip preset"
+                data-preset="home-station"
+              >
+                다율동 우리 집 → 운정중앙역
+              </button>
+              <button
+                type="button"
+                class="chip preset"
+                data-preset="seoul-palace"
+              >
+                서울역 → 경복궁
+              </button>
+            </div>
+          </section>
+
+          <label class="field">
+            <span>편지 제목</span>
+            <input
+              id="c-title"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              placeholder="예: 제주 가는 길에"
+            />
+          </label>
+          <label class="field">
+            <span>편지 본문 <em id="c-body-count">0 / 300</em></span>
+            <textarea
+              id="c-body"
+              rows="3"
+              maxlength="300"
+              placeholder="전하고 싶은 마음을 적어주세요"
+            ></textarea>
+          </label>
+
+          <section class="character-picker" aria-label="전령 캐릭터 선택">
+            <div class="section-label">전령 캐릭터</div>
+            <div class="character-row">
+              <canvas
+                id="c-preview"
+                class="character-preview"
+                width="96"
+                height="96"
+                aria-label="선택한 전령 미리보기"
+              ></canvas>
+              <div
+                id="c-characters"
+                class="character-chips"
+                role="radiogroup"
+                aria-label="전령 캐릭터"
+              ></div>
+            </div>
+          </section>
+
+          <section class="time-picker" aria-label="이동 속도 선택">
+            <div class="section-label">이동 속도</div>
+            <div id="c-time" class="time-options" role="radiogroup"></div>
+          </section>
+
+          <p id="compose-error" class="compose-error" role="alert" hidden></p>
+        </div>
+
+        <div id="compose-link" class="compose-body" hidden>
+          <div class="link-success">
+            <span class="link-success-icon" data-icon="check"></span>
+            <div>
+              <strong>편지가 링크 안에 담겼어요</strong>
+              <small>링크를 누르면 전령이 달려갑니다</small>
+            </div>
+          </div>
+          <div class="link-box">
+            <input
+              id="c-link-url"
+              type="text"
+              readonly
+              aria-label="공유 링크"
+            />
+            <button type="button" id="c-copy">복사</button>
+          </div>
+          <p id="c-link-summary" class="link-summary"></p>
+          <div class="link-actions">
+            <button type="button" id="c-share" class="primary">
+              <span data-icon="share"></span>공유하기
+            </button>
+            <button type="button" id="c-view" class="secondary">
+              <span data-icon="send"></span>직접 보기
+            </button>
+            <button type="button" id="c-again" class="ghost">
+              <span data-icon="compose"></span>새 편지 쓰기
+            </button>
+          </div>
+        </div>
+
+        <footer id="compose-foot" class="compose-foot">
+          <button type="button" id="compose-cancel" class="ghost">취소</button>
+          <button type="submit" id="c-generate" class="primary">
+            공유 링크 만들기
+          </button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="mailbox-dialog" class="mailbox-dialog" tabindex="-1" aria-labelledby="mailbox-title">
+      <div class="mailbox-head">
+        <div>
+          <h2 id="mailbox-title">우편함</h2>
+          <p>최근 10통까지 이 기기에 저장돼요</p>
+        </div>
+        <button
+          type="button"
+          id="mailbox-close"
+          class="icon-button compose-close"
+          aria-label="우편함 닫기"
+          data-icon="close"
+        ></button>
+      </div>
+      <ul id="mailbox-list" class="mailbox-list"></ul>
+    </dialog>
+
     <noscript>편지 배달을 시작하려면 JavaScript를 켜주세요.</noscript>
     <script type="module" src="./src/main.js"></script>
   </body>

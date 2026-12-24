@@ -1,6 +1,26 @@
-# 뛰는 사신 v2 · Running Messenger
+# 뛰는 사신 v3 · Running Messenger
 
 실제 파주 다크 지도 위를 작은 산타 전령이 달려 편지를 전합니다. **MapLibre GL + Carto Dark Matter + Three.js 커스텀 레이어**로 v1의 디오라마를 전면 교체했습니다. API 키 없이 동작하며 소리는 없습니다.
+
+
+## v3 — 실제 서비스 수준 편지 배달 (2026-12-25)
+
+별도 백엔드·계정·DB 없이 **링크 하나만 카톡/문자로 보내면 바로 주고받는** 구조입니다. 편지 내용·출발지·도착지·전령·이동 모드·보낸 시각을 UTF-8 + deflate 압축 base64url 페이로드(`#m=<...>`)로 링크 해시에 담습니다. (서버 저장 없음)
+
+- **편지 쓰기 시트**: 보내는 사람/받는 사람, 출발지·도착지(① Nominatim 장소 검색 ② 내 위치 GPS ③ 지도에서 직접 찍기 ④ 빠른 프리셋), 제목·본문(실시간 글자수, 300자 제한), 전령 캐릭터 3종(**산타 전령 · 조선 사신 · 하얀 토끼**, Three.js 치비 + 실시간 3D 미리보기), 이동 속도(미리보기 약 45초 / 실시간 5·15·30분 / 실제 달리기 8km/h).
+- **공유 링크 화면**: 링크 복사(토스트) · `navigator.share` 공유(미지원 시 복사 폴백) · 직접 보기. 링크가 길면 원인을 알려주는 검증 메시지를 표시합니다.
+- **수신자 화면**: 링크를 열면 두 좌표 사이 **실제 OSRM 경로**를 조회해 3D 전령이 달립니다(실패 시 곡선 보간 폴백 + `대체 경로` 배지). 상단 카드에 보낸이 → 받는이 / 출발지 → 도착지, 실시간 모드 배지(`실시간` vs `미리보기`), `지금 도착 보기` 스킵 버튼. 실시간 링크는 `sentAt` 기준 경과 시간만큼 이미 달려 있거나 도착한 상태로 열립니다.
+- **도착 편지 카드**: 봉인 열림 애니메이션, 보낸 사람·받는 사람·경로·총 거리·소요 시간, **나도 답장 보내기**(보낸이↔받는이, 출발지↔도착지 자동 반전 + 제목 `Re:`), 다시 보기.
+- **잘못된 링크**: 안전한 안내 오버레이 + `기본 데모로 돌아가기`.
+- **우편함**: 최근 보낸/받은 편지 최대 10통을 `localStorage`에 저장해 다시 열 수 있습니다(`src/mailbox.js`).
+- **PWA/모바일 폴리싱**: `manifest.webmanifest`, 아이콘, OG/Twitter 메타(카톡·문자 미리보기), `viewport-fit=cover` + `env(safe-area-inset-*)`.
+- **코드 구조**: `src/payload.js`(페이로드 인코딩/검증/답장 반전/실시간 진행률) · `src/geo.js`(Nominatim 검색·역지오코딩, OSRM 경로) · `src/characters.js`(전령 3종 + 미리보기) · `src/mailbox.js` · `src/journey.js`(일반 경로·곡선 폴백·실시간 동기화).
+
+### 라이브·배포
+
+- Firebase Hosting: https://chatting-6339f.web.app (프로젝트 `chatting-6339f`, 사이트 `chatting-6339f`)
+- GitHub Pages 백업: https://wonheejang.github.io/running-messenger/ (`GITHUB_ACTIONS` 감지 시 base `/running-messenger/`)
+- 배포: `firebase deploy --only hosting --project chatting-6339f` · `main` push 시 GitHub Actions가 Pages로 배포
 
 ## 실행
 

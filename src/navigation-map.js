@@ -3,7 +3,7 @@ import mapWorkerURL from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 maplibregl.setWorkerUrl(mapWorkerURL);
 import "maplibre-gl/dist/maplibre-gl.css";
 import { createMessengerLayer } from "./messenger.js";
-import { HOME, STATION, angleDifference } from "./journey.js";
+import { angleDifference } from "./journey.js";
 
 const STYLE =
   "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
@@ -14,7 +14,10 @@ export async function createNavigationMap(
   getFrame,
   onModeChange,
   onNotice,
+  options = {},
 ) {
+  const originName = options.originName || "출발지";
+  const destName = options.destName || "도착지";
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let selectedStyle = STYLE;
   try {
@@ -245,8 +248,8 @@ export async function createNavigationMap(
           },
         });
         for (const [coordinate, name, className] of [
-          [HOME, "다율동 우리 집", "home"],
-          [STATION, "운정중앙역", "station"],
+          [route.coordinates[0], originName, "home"],
+          [route.coordinates.at(-1), destName, "station"],
         ]) {
           const element = document.createElement("div");
           element.className = "place-marker " + className;
@@ -262,7 +265,11 @@ export async function createNavigationMap(
               .addTo(map),
           );
         }
-        character = createMessengerLayer(getFrame, reduced);
+        character = createMessengerLayer(
+          getFrame,
+          reduced,
+          options.character,
+        );
         map.addLayer(character);
         ready = true;
         resolve();
@@ -290,6 +297,9 @@ export async function createNavigationMap(
       returnUntil = 0;
       changeMode("free");
       map.easeTo({ bearing: 0, duration: reduced ? 0 : 500 });
+    },
+    setCharacter(id) {
+      character?.setCharacter?.(id);
     },
     update(now, dt, force = false) {
       if (!ready) return;
@@ -371,7 +381,10 @@ export async function createNavigationMap(
         pitch: map.getPitch(),
         bearing: map.getBearing(),
         characterScreen: { x: p.x, y: p.y },
-        routeScreen: [map.project(HOME), map.project(STATION)].map((p) => ({
+        routeScreen: [
+          map.project(route.coordinates[0]),
+          map.project(route.coordinates.at(-1)),
+        ].map((p) => ({
           x: p.x,
           y: p.y,
         })),
