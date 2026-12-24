@@ -41,7 +41,12 @@ BRIEF_V2.md를 기준으로 v1의 파스텔 종이 UI와 절차적 마을·Orbit
 2. 지도 타일·스타일·글리프는 네트워크와 공급자 가용성에 의존한다. 오프라인 타일 저장은 구현하지 않았다. 일부 타일 실패는 알림으로 안내한다.
 3. 공개 OSRM 프로필은 실제 보행 경로임을 보장하지 않는다. 실제 보행 안내가 필요하면 전용 프로필/경로 검수가 먼저다.
 4. 수신자·편지 편집·서버 전달·공유·저장은 이번 범위 밖이다. 현재는 기본 편지 한 통이다.
-5. 예정 배포 주소는 `https://wonheejang.github.io/running-messenger/`. dist 내용을 Pages에 배포할 준비를 했으며 원격 push·실제 게시를 하지 않는다.
+5. 배포됨: `https://wonheejang.github.io/running-messenger/` — `main` push 시 GitHub Actions(`.github/workflows/deploy.yml`)가 자동 배포. 2026-12-25 실사이트 검증: HTTP 200, 콘솔 에러 0, 실패 요청 0.
+
+## 배포 후 보정 (2026-12-25)
+
+- `public/favicon.svg` 추가 + `index.html`에 `<link rel="icon">` — 브라우저가 `/favicon.ico`를 요청해 콘솔에 404가 하나 남던 것을 제거.
+- 도로명·건물번호·지명(`roadname*`·`housenumber`·`place_*`·`poi_*`) 라벨 글자 크기를 1.3배(최대 16px)로 올리고 색을 `#cfd9e6`·halo `#1b2028`로 조정 — 내비 가독성.
 
 ## 환경
 

@@ -64,9 +64,9 @@ HANDOFF.md                      구현·검증·후속 과제
 
 ## GitHub Pages
 
-예정 URL: [https://wonheejang.github.io/running-messenger/](https://wonheejang.github.io/running-messenger/)
+배포 URL: [https://wonheejang.github.io/running-messenger/](https://wonheejang.github.io/running-messenger/)
 
-`vite.config.js`의 `base`는 `/running-messenger/`입니다. 경로 JSON은 `import.meta.env.BASE_URL`로 읽고, 진입 스크립트는 상대 경로, 지도 worker는 Vite의 `?url` 자산 처리를 사용해 같은 서브패스에서 로드합니다. `npm run build` 후 생성된 **dist의 내용**을 해당 Pages 사이트에 배포하면 됩니다. SPA의 별도 하위 라우트는 없습니다. 이번 작업에서는 원격 push·Pages 게시를 수행하지 않습니다.
+`main` 브랜치에 push하면 `.github/workflows/deploy.yml`(GitHub Actions)이 `npm ci` → `npm run build` → `actions/deploy-pages`로 `dist/`를 GitHub Pages에 배포합니다. `vite.config.js`의 `base`는 `/running-messenger/`입니다. 경로 JSON은 `import.meta.env.BASE_URL`로 읽고, 진입 스크립트는 상대 경로, 지도 worker는 Vite의 `?url` 자산 처리를 사용해 같은 서브패스에서 로드합니다. SPA의 별도 하위 라우트는 없습니다.
 
 지도 라이브러리는 MapLibre GL JS 6.23.1입니다. Node 20 호환을 위해 전이 의존성 `@mapbox/jsonlint-lines-primitives`를 2.0.2로 고정했습니다(2.0.3은 Node 22 이상을 요구). 지도 런타임 API는 변경하지 않습니다.
 
