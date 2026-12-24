@@ -48,6 +48,13 @@ BRIEF_V2.md를 기준으로 v1의 파스텔 종이 UI와 절차적 마을·Orbit
 - `public/favicon.svg` 추가 + `index.html`에 `<link rel="icon">` — 브라우저가 `/favicon.ico`를 요청해 콘솔에 404가 하나 남던 것을 제거.
 - 도로명·건물번호·지명(`roadname*`·`housenumber`·`place_*`·`poi_*`) 라벨 글자 크기를 1.3배(최대 16px)로 올리고 색을 `#cfd9e6`·halo `#1b2028`로 조정 — 내비 가독성.
 
+## Firebase Hosting 이전 (2026-12-25)
+
+- 재활용 프로젝트: `chatting-6339f` (2019-06-04 생성). 기본 사이트 `https://chatting-6339f.web.app`는 2019-07-04 Firebase 기본 환영 페이지(3파일)뿐이던 곳. 프로젝트 안의 별도 사이트 `new-sillok.web.app`(2026-07-16 배포)은 그대로 유지.
+- `firebase.json`: `hosting.site: "chatting-6339f"`, `public: "dist"`, SPA rewrite, 정적 자산 `Cache-Control: public, max-age=3600`. `.firebaserc` default `chatting-6339f`.
+- `vite.config.js`: `base`는 기본 `"/"`, `GITHUB_ACTIONS`일 때만 `"/running-messenger/"`(또는 `VITE_BASE` 지정). 워크플로우 파일은 그대로 두고 기존 GitHub Pages URL을 유지.
+- 배포: `npm run build && firebase deploy --only hosting --project chatting-6339f` → 2026-12-25 실사이트 검증: HTTP 200, 콘솔 에러 0, 404·실패 요청 0, 지도 타일 196개·3D 전령·HUD 정상. 모바일 390×844 캡처 `downloads/rm_firebase_mobile_run.png`.
+
 ## 환경
 
 `export PATH="$HOME/.nvm/versions/node/v20.20.1/bin:$PATH"` 적용 필수. Node v20.20.1 / npm 10.8.2. dev 포트 5173 고정. 테스트는 시스템 Google Chrome 설치가 필요하다.

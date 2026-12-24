@@ -56,7 +56,7 @@ src/messenger.js                 산타 전령 Three.js 커스텀 레이어
 src/icons.js                     인라인 SVG 아이콘
 src/style.css                    다크 내비게이션·반응형 HUD
 public/data/osrm-response.json   변경하지 않은 v1 OSRM 응답
-vite.config.js                   /running-messenger/ base·5173 포트
+vite.config.js                   루트(base "/")·VITE_BASE 환경변수·5173 포트
 playwright.config.js             Google Chrome 테스트 설정
 tests/                          단위·브라우저 테스트
 HANDOFF.md                      구현·검증·후속 과제
@@ -66,9 +66,22 @@ HANDOFF.md                      구현·검증·후속 과제
 
 배포 URL: [https://wonheejang.github.io/running-messenger/](https://wonheejang.github.io/running-messenger/)
 
-`main` 브랜치에 push하면 `.github/workflows/deploy.yml`(GitHub Actions)이 `npm ci` → `npm run build` → `actions/deploy-pages`로 `dist/`를 GitHub Pages에 배포합니다. `vite.config.js`의 `base`는 `/running-messenger/`입니다. 경로 JSON은 `import.meta.env.BASE_URL`로 읽고, 진입 스크립트는 상대 경로, 지도 worker는 Vite의 `?url` 자산 처리를 사용해 같은 서브패스에서 로드합니다. SPA의 별도 하위 라우트는 없습니다.
+`main` 브랜치에 push하면 `.github/workflows/deploy.yml`(GitHub Actions)이 `npm ci` → `npm run build` → `actions/deploy-pages`로 `dist/`를 GitHub Pages에 배포합니다. 기본 빌드는 `base: "/"`이고, GitHub Actions 빌드(`GITHUB_ACTIONS=true`)에서만 `/running-messenger/`로 자동 전환합니다(`VITE_BASE` 환경변수로 직접 지정 가능). 경로 JSON은 `import.meta.env.BASE_URL`로 읽고, 진입 스크립트는 상대 경로, 지도 worker는 Vite의 `?url` 자산 처리를 사용해 같은 서브패스에서 로드합니다. SPA의 별도 하위 라우트는 없습니다.
 
 지도 라이브러리는 MapLibre GL JS 6.23.1입니다. Node 20 호환을 위해 전이 의존성 `@mapbox/jsonlint-lines-primitives`를 2.0.2로 고정했습니다(2.0.3은 Node 22 이상을 요구). 지도 런타임 API는 변경하지 않습니다.
+
+## Firebase Hosting
+
+배포 URL: [https://chatting-6339f.web.app](https://chatting-6339f.web.app)
+
+2026-12-25에 오랫동안 쓰지 않던 기존 Firebase 프로젝트 `chatting-6339f`(2019년 생성, 기본 사이트가 Firebase 기본 환영 페이지였음)를 재활용해 Hosting을 추가했습니다. 같은 프로젝트의 다른 사이트 `new-sillok.web.app`은 건드리지 않습니다(`firebase.json`의 `hosting.site`를 `chatting-6339f`로 고정).
+
+```sh
+npm run build
+firebase deploy --only hosting --project chatting-6339f
+```
+
+루트(`/`)에서 서비스되므로 기본 `base`(`"/"`)로 빌드해 배포합니다. `firebase.json`은 `public: "dist"`, SPA rewrite, 정적 자산 1시간 캐시입니다.
 
 ## 출처
 
