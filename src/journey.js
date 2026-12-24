@@ -1,7 +1,6 @@
 export const HOME = [126.7324, 37.7423];
 export const STATION = [126.72841, 37.71614];
 export const SPEED = 80;
-export const WORLD_SCALE = 0.032;
 const radians = Math.PI / 180;
 export function project([longitude, latitude]) {
   return [
@@ -9,65 +8,92 @@ export function project([longitude, latitude]) {
     -(latitude - HOME[1]) * radians * 6371000,
   ];
 }
+export function angleDifference(from, to) {
+  return ((to - from + 540) % 360) - 180;
+}
 export function makeRoute(response) {
   const raw =
     response?.code === "Ok" && response.routes?.[0]?.geometry?.coordinates;
-  const valid =
-    Array.isArray(raw) &&
-    raw.length > 1 &&
-    raw.every(
-      (p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite),
-    ) &&
-    raw.every(
-      (p) => Math.abs(p[0] - HOME[0]) < 0.1 && Math.abs(p[1] - HOME[1]) < 0.1,
-    );
-  const coordinates = valid
-    ? [HOME, ...raw, STATION]
-    : Array.from({ length: 65 }, (_, i) => {
-        const t = i / 64;
-        return [
-          HOME[0] +
-            (STATION[0] - HOME[0]) * t +
-            Math.sin(t * Math.PI * 2) * 0.0018,
-          HOME[1] + (STATION[1] - HOME[1]) * t,
-        ];
-      });
-  const points = coordinates
-    .map(project)
-    .filter(
-      (p, i, all) =>
-        i === 0 ||
-        Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 0.01,
-    );
+  if (
+    !Array.isArray(raw) ||
+    raw.length < 2 ||
+    raw.some(
+      (p) =>
+        !Array.isArray(p) ||
+        p.length < 2 ||
+        !p.every(Number.isFinite) ||
+        Math.abs(p[0] - HOME[0]) > 0.1 ||
+        Math.abs(p[1] - HOME[1]) > 0.1,
+    )
+  ) {
+    throw new Error("저장한 배달 경로를 읽을 수 없습니다.");
+  }
+  const coordinates = [HOME, ...raw, STATION].filter(
+    (p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1],
+  );
+  const points = coordinates.map(project);
   const cumulative = [0];
-  for (let i = 1; i < points.length; i++)
-    cumulative.push(
-      cumulative[i - 1] +
-        Math.hypot(
-          points[i][0] - points[i - 1][0],
-          points[i][1] - points[i - 1][1],
-        ),
-    );
+  const bearings = [];
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i][0] - points[i - 1][0],
+      dz = points[i][1] - points[i - 1][1];
+    cumulative.push(cumulative[i - 1] + Math.hypot(dx, dz));
+    bearings.push((Math.atan2(dx, -dz) / radians + 360) % 360);
+  }
   const distance = cumulative.at(-1);
-  return {
-    source: valid ? "osrm" : "fallback",
+  const turns = [];
+  for (let i = 1; i < bearings.length; i++) {
+    const change = angleDifference(bearings[i - 1], bearings[i]);
+    if (Math.abs(change) > 38) turns.push({ meters: cumulative[i], change });
+  }
+  const route = {
+    coordinates,
     points,
-    distance,
     cumulative,
+    bearings,
+    distance,
     sample(meters) {
       const d = Math.max(0, Math.min(distance, meters));
       let i = 1;
       while (i < cumulative.length - 1 && cumulative[i] < d) i++;
-      const a = points[i - 1],
-        b = points[i];
-      const length = cumulative[i] - cumulative[i - 1];
-      const t = (d - cumulative[i - 1]) / length;
+      const t = (d - cumulative[i - 1]) / (cumulative[i] - cumulative[i - 1]);
+      const a = coordinates[i - 1],
+        b = coordinates[i];
       return {
-        x: (a[0] + (b[0] - a[0]) * t) * WORLD_SCALE,
-        z: (a[1] + (b[1] - a[1]) * t) * WORLD_SCALE,
-        heading: Math.atan2(b[0] - a[0], b[1] - a[1]),
+        coordinate: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+        bearing: bearings[i - 1],
+        index: i,
       };
     },
+    split(meters) {
+      const p = route.sample(meters);
+      const before = [...coordinates.slice(0, p.index), p.coordinate];
+      const after = [p.coordinate, ...coordinates.slice(p.index)];
+      return { passed: line(before), remaining: line(after) };
+    },
+    guidance(meters) {
+      if (meters >= distance)
+        return { type: "arrived", label: "도착했어요", distance: 0 };
+      const turn = turns.find(
+        (t) => t.meters > meters + 3 && t.meters - meters < 180,
+      );
+      if (turn)
+        return {
+          type: turn.change > 0 ? "right" : "left",
+          label: turn.change > 0 ? "오른쪽으로" : "왼쪽으로",
+          distance: turn.meters - meters,
+        };
+      return { type: "straight", label: "직진", distance: distance - meters };
+    },
+  };
+  return route;
+}
+function line(coordinates) {
+  if (coordinates.length < 2) coordinates = [coordinates[0], coordinates[0]];
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "LineString", coordinates },
   };
 }
 export class Journey {
@@ -80,8 +106,15 @@ export class Journey {
     this.state = "ready";
   }
   toggle() {
-    if (this.state === "arrived") return;
-    this.state = this.state === "running" ? "paused" : "running";
+    if (this.state !== "arrived")
+      this.state = this.state === "running" ? "paused" : "running";
+  }
+  seek(progress) {
+    if (!Number.isFinite(progress)) return;
+    this.traveled = Math.min(1, Math.max(0, progress)) * this.distance;
+    if (this.traveled >= this.distance) this.state = "arrived";
+    else if (this.state !== "running")
+      this.state = this.traveled === 0 ? "ready" : "paused";
   }
   update(seconds) {
     if (this.state !== "running" || !Number.isFinite(seconds) || seconds <= 0)
@@ -93,6 +126,11 @@ export class Journey {
     return Math.max(0, this.distance - this.traveled);
   }
   get progress() {
-    return this.distance ? this.traveled / this.distance : 0;
+    return this.traveled / this.distance;
   }
+}
+export function distanceText(meters) {
+  return meters >= 1000
+    ? (meters / 1000).toFixed(1) + "km"
+    : Math.ceil(meters) + "m";
 }

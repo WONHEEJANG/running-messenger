@@ -1,10 +1,10 @@
-# 뛰는 사신 · Running Messenger
+# 뛰는 사신 v2 · Running Messenger
 
-편지 한 통을 품은 작은 전령이 **다율동 우리 집 → 운정중앙역**으로 달리는 Three.js 웹 프로토타입입니다. 절차적으로 만든 초록 마을, 사자 모자 전령, 따뜻한 저녁빛과 종이색 UI를 담았습니다.
+실제 파주 다크 지도 위를 작은 산타 전령이 달려 편지를 전합니다. **MapLibre GL + Carto Dark Matter + Three.js 커스텀 레이어**로 v1의 디오라마를 전면 교체했습니다. API 키 없이 동작하며 소리는 없습니다.
 
 ## 실행
 
-Node.js 20.19 이상이 필요합니다. 이 맥에서는 기본 Homebrew Node 대신 아래 경로를 먼저 적용합니다.
+이 맥의 기본 Homebrew Node 대신 지정된 nvm Node를 사용합니다.
 
 ```sh
 export PATH="$HOME/.nvm/versions/node/v20.20.1/bin:$PATH"
@@ -13,55 +13,66 @@ npm install
 npm run dev
 ```
 
-[http://localhost:5173](http://localhost:5173)에서 엽니다. 개발 서버는 로컬에서만 접근하며 5173 포트를 고정 사용합니다.
+개발 주소: [http://localhost:5173/running-messenger/](http://localhost:5173/running-messenger/)
 
 ```sh
-npm run build     # dist/ 정적 배포 결과물
-npm run preview   # 빌드 결과 확인 (기본 4173)
-npm test          # 좌표·거리·이동·배달 상태 단위 테스트
-npx playwright install chromium  # 브라우저 테스트 최초 1회
-npm run test:e2e  # 실제 WebGL 데스크톱/모바일 및 오류 복구 테스트
+npm run build     # dist/ 생성
+npm run preview   # http://localhost:4173/running-messenger/
+npm test          # 경로·상태·스크러빙 단위 테스트
+npm run test:e2e  # 설치된 Google Chrome으로 데스크톱·모바일 검증
 ```
 
-## 체험
+지도 타일·스타일·지명 글리프를 받으려면 인터넷 연결이 필요합니다. 캐릭터 모델과 UI 아이콘은 외부 파일을 사용하지 않습니다.
 
-- **편지 보내기 · 출발**로 달리기를 시작하고 **잠깐 쉬어가기 / 이어서 달리기**로 제어합니다.
-- 기본 시점은 전령을 따라갑니다. 드래그로 회전하고 휠·두 손가락 핀치로 확대합니다. 직접 조작 후 약 2.2초가 지나면 선택한 각도와 배율을 유지하며 다시 따라갑니다.
-- **전체 지도** 버튼은 섬 전체를 내려다보는 시점으로 전환합니다. 다시 누르면 추적 시점으로 돌아옵니다.
-- 도착하면 전령이 점프하고 봉투를 꺼내 봉인을 연 뒤 편지 카드가 나타납니다.
-- Esc·닫기 버튼·카드 바깥 클릭으로 닫고, **도착한 편지 열기**로 다시 읽을 수 있습니다. **한 번 더 마음 보내기 / 처음부터 다시 달리기**는 즉시 새 배달을 시작합니다.
-- 모바일은 지도를 위에, 배달 정보를 아래에 배치합니다. `prefers-reduced-motion`에서는 달리기 팔다리·점프·먼지·구름의 장식 모션을 줄입니다.
-- 소리는 없습니다. 외부 모델·사진·폰트·음원도 사용하지 않습니다.
+## 조작
 
-## 경로와 시간
+- 하단 파란 재생 버튼 또는 우측 재생 버튼으로 출발합니다. 다시 누르면 일시정지·재개합니다.
+- 진행률 슬라이더를 드래그하거나 방향키·Home·End로 이동하면 전령과 지나온/남은 경로가 즉시 바뀝니다. 재생 중 드래그할 때는 이동을 잠깐 멈추고 놓은 위치에서 이어 달립니다. 일시정지 상태는 유지합니다.
+- 지도를 드래그·회전·핀치 줌하면 자동 추적이 해제됩니다. **내 위치로**를 누르면 전령 뒤의 추격 시점으로 복귀합니다. 실제 기기의 GPS를 요청하지 않습니다.
+- 우측 지도 아이콘 또는 상단 뒤로 아이콘은 전체 경로 보기입니다. 지도 아이콘을 다시 누르면 추격 시점으로 돌아갑니다.
+- 나침반은 현재 지도 방위를 표시합니다. 누르면 북쪽으로 정렬하고 자유 탐색 상태가 됩니다.
+- 우측 다시 뛰기와 편지의 **다시 달리기**는 0%에서 새 배달을 시작합니다.
+- 도착하면 봉인이 열리는 편지 카드가 나타납니다. Esc·닫기·바깥 클릭으로 닫고 재생 버튼으로 다시 열 수 있습니다. 슬라이더를 뒤로 이동하면 이전 구간부터 다시 달릴 수도 있습니다.
 
-- 출발: 다율동 해오름마을 5단지, `(37.7423, 126.7324)`
-- 도착: 운정중앙역, `(37.71614, 126.72841)`
-- BRIEF의 [OSRM 요청](https://router.project-osrm.org/route/v1/foot/126.7324,37.7423;126.72841,37.71614?overview=full&geometries=geojson) 응답을 한 번 받아 `public/data/osrm-response.json`에 보관했습니다. 앱 실행 시에는 이 로컬 JSON만 읽습니다.
-- 받은 도로 폴리라인은 **58개 좌표, OSRM 거리 4,128.6m**입니다. 원래 출발·도착 좌표와 스냅된 도로 좌표 사이에 짧은 연결 구간을 넣고, 위경도를 미터 평면으로 투영해 계산한 앱의 총거리는 **4,227.85m**입니다.
-- 요청서의 약 3km / 35초는 예상치입니다. 실제 저장 경로를 유지해 **80m/s에서 약 53초**로 표시합니다. 이 속도는 빠르게 체험하기 위한 연출입니다.
-- [OSRM 문서](https://project-osrm.org/docs/v5.24.0/api/#general-options)에 따르면 이동 프로필은 서버 데이터 준비 시 정해집니다. 공개 서버의 `/foot/` 문자열만으로 보행 전용 경로를 보장할 수 없습니다. 실제 보행 안내용이 아닙니다.
-- 집·역의 위치는 지정 좌표를 사용하고, 건물·나무·가로등의 배치는 연출입니다. 역 앞 광장과 도로 끝이 연결됩니다.
-- JSON을 못 읽거나 좌표가 유효하지 않으면 지정 출발·도착점을 잇는 약 3km 곡선으로 대체하며 화면에 표시합니다.
-- 도로 데이터: [OSRM](https://project-osrm.org/) · [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/). 저장 JSON은 해당 데이터 출처와 조건을 따릅니다.
+## 경로·캐릭터·지도
+
+- 출발: 다율동 해오름마을 5단지 `(37.7423, 126.7324)`.
+- 도착: 운정중앙역 `(37.71614, 126.72841)`.
+- `public/data/osrm-response.json`은 v1 파일을 **수정 없이** 보존합니다. OSRM 응답 58점에 원래 양끝점을 더한 60점, 로컬 미터 평면 투영 총거리 **4,227.85m**입니다. 속도 **80m/s**, 완주 약 **53초**입니다. 체험을 위한 속도이며 실제 보행 안내가 아닙니다.
+- 산타 모자·코트·장갑·부츠·초록 편지 보따리를 Three.js 기본 도형으로 만듭니다. MapLibre의 MercatorCoordinate·커스텀 레이어 행렬로 지면에 붙이고 지도와 WebGL 컨텍스트를 공유합니다. 바닥 그림자는 캔버스 그라데이션 디스크입니다.
+- 기본 시점: zoom 17.8 / pitch 58°, 진행 방향을 부드럽게 따라가는 bearing. 지면상의 전령 위치는 화면 세로 약 63.5%, 캐릭터 높이는 기본 시점에서 약 90px입니다.
+- 남은 경로는 파랑, 지나온 경로는 회색입니다. 생성한 흰 셰브론을 경로 위에 일정 간격으로 배치하고 앞으로 흐르게 합니다. 경로/화살표 데이터 갱신은 약 10~14Hz, 지도와 캐릭터는 프레임에 맞춰 렌더링합니다.
+- 원본 Carto 스타일 URL·벡터 소스·도로와 지명 배치를 사용하며, 내비게이션 가독성을 위해 배경·건물·도로·문자의 색 대비와 한국어 이름 우선순위를 조정합니다. 초기 스타일 연결 실패 시 OpenFreeMap Dark를 사용합니다.
+- DPR은 최대 2, 저폴리 캐릭터·가짜 그림자를 사용합니다. `prefers-reduced-motion`에서는 팔다리·바운스·셰브론 흐름·편지 장식 모션을 줄입니다. 숨겨진 탭에서는 배달 진행을 멈춥니다.
 
 ## 구조
 
 ```text
-BRIEF.md                         원래 요구사항
-index.html                       한국어 UI·접근성·편지 dialog
-src/main.js                      초기화·UI·프레임 루프·오류 처리
-src/journey.js                   좌표 투영·경로 표본·배달 상태 (순수 JS)
-src/world.js                     지형·건물·전령·카메라·애니메이션
-src/style.css                    반응형 화면·종이색 스타일
-public/data/osrm-response.json   저장된 원본 OSRM 응답
-tests/journey.test.js            거리와 상태 단위 테스트
-tests/browser/journey.spec.js    Playwright 실제 사용자 흐름
-vite.config.js                   Vite·Three.js 청크 분리
-playwright.config.js             브라우저 테스트 설정
-HANDOFF.md                      구현 결과·검증·후속 과제
+index.html                       전체 화면 HUD·슬라이더·편지 dialog
+src/main.js                      UI·배달 루프·스크러빙·오류 처리
+src/journey.js                   경로 투영·표본·분할·방향 안내·상태
+src/navigation-map.js            벡터 지도·경로/셰브론·추격/전체 보기
+src/messenger.js                 산타 전령 Three.js 커스텀 레이어
+src/icons.js                     인라인 SVG 아이콘
+src/style.css                    다크 내비게이션·반응형 HUD
+public/data/osrm-response.json   변경하지 않은 v1 OSRM 응답
+vite.config.js                   /running-messenger/ base·5173 포트
+playwright.config.js             Google Chrome 테스트 설정
+tests/                          단위·브라우저 테스트
+HANDOFF.md                      구현·검증·후속 과제
 ```
 
-정적 마을은 재질별로 지오메트리를 병합하고, 나무·전령은 저폴리곤 기본 도형을 사용합니다. DPR 1.7, 그림자 맵 1024px, 28개 재사용 파티클로 렌더링 비용을 제한합니다. 경로는 구간 길이의 누적값으로 표본을 추출하므로 프레임 수나 폴리라인 좌표 밀도에 따라 속도가 바뀌지 않습니다.
+## GitHub Pages
 
-탭이 숨겨지면 배달을 멈추며, 돌아오면 같은 지점에서 이어갑니다. 화면에는 마지막 수신자에게 보여줄 기본 편지만 있고, 로그인·실제 메시지 송수신·서버 저장은 구현 범위에 포함되지 않습니다.
+예정 URL: [https://wonheejang.github.io/running-messenger/](https://wonheejang.github.io/running-messenger/)
+
+`vite.config.js`의 `base`는 `/running-messenger/`입니다. 경로 JSON은 `import.meta.env.BASE_URL`로 읽고, 진입 스크립트는 상대 경로, 지도 worker는 Vite의 `?url` 자산 처리를 사용해 같은 서브패스에서 로드합니다. `npm run build` 후 생성된 **dist의 내용**을 해당 Pages 사이트에 배포하면 됩니다. SPA의 별도 하위 라우트는 없습니다. 이번 작업에서는 원격 push·Pages 게시를 수행하지 않습니다.
+
+지도 라이브러리는 MapLibre GL JS 6.23.1입니다. Node 20 호환을 위해 전이 의존성 `@mapbox/jsonlint-lines-primitives`를 2.0.2로 고정했습니다(2.0.3은 Node 22 이상을 요구). 지도 런타임 API는 변경하지 않습니다.
+
+## 출처
+
+- 지도: [Carto Dark Matter](https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json), **© OpenStreetMap contributors © CARTO**. [OpenStreetMap 저작권](https://www.openstreetmap.org/copyright) · [CARTO 표시 조건](https://carto.com/attributions).
+- 대체 스타일: [OpenFreeMap Dark](https://tiles.openfreemap.org/styles/dark), © OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.
+- 저장 경로: [OSRM](https://project-osrm.org/), 원본 지도 데이터는 [ODbL](https://opendatacommons.org/licenses/odbl/) 조건을 따릅니다. 공개 라우터의 실제 보행 프로필 여부는 미확인입니다.
+- [MapLibre 커스텀 레이어 문서](https://maplibre.org/maplibre-gl-js/docs/API/interfaces/CustomLayerInterface/).

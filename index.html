@@ -2,176 +2,171 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f5ed" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#15171c" />
     <meta
       name="description"
-      content="말보다 조금 느리게, 마음은 더 가까이. 작은 전령이 다율동에서 운정중앙역까지 당신의 편지를 전합니다."
+      content="파주의 실제 지도 위, 작은 산타 전령이 당신의 편지를 전합니다."
     />
-    <title>뛰는 사신 — 마음이 달려가는 시간</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 80 80%27%3E%3Crect width=%2780%27 height=%2780%27 rx=%2722%27 fill=%27%23465e47%27/%3E%3Ctext x=%2713%27 y=%2756%27 font-size=%2750%27%3E✉%3C/text%3E%3C/svg%3E"
-    />
+    <title>뛰는 사신 — 마음을 전하는 길</title>
   </head>
   <body>
-    <div id="app">
-      <header class="masthead">
-        <a class="brand" href="./" aria-label="뛰는 사신 처음으로"
-          ><span class="brand-icon" aria-hidden="true">✉</span
-          ><span>뛰는 사신<small>RUNNING MESSENGER</small></span></a
-        >
-        <span class="edition"
-          ><span></span> 마음을 잇는 작은 여정 <b>VOL. 01</b></span
-        >
-      </header>
-      <main>
-        <section class="intro" aria-labelledby="headline">
-          <div>
-            <p class="eyebrow">SLOW DELIVERY, WARM HEARTS</p>
-            <h1 id="headline">마음이 <em>달려가는</em> 시간.</h1>
-            <p class="intro-copy">
-              조금 느려도 괜찮아요. 당신의 편지를 품고, 사신이 달려갑니다.
-            </p>
-          </div>
-          <div class="postmark" aria-hidden="true">
-            <span>PAJU · KOREA</span><strong>마음 우편</strong
-            ><span>37°44′ N · 126°43′ E</span>
-          </div>
-        </section>
-        <div class="journey-layout">
-          <section class="map-panel" aria-label="전령이 달리는 3D 지도">
-            <div id="scene">
-              <p id="scene-loading">작은 마을을 준비하고 있어요…</p>
-            </div>
-            <div class="map-caption">
-              <span class="live-dot"></span>
-              <span id="map-status">출발을 기다리는 중</span>
-            </div>
-            <button
-              id="camera"
-              class="map-button"
-              type="button"
-              aria-pressed="false"
-            >
-              <span aria-hidden="true">⌖</span> 전체 지도
-            </button>
-            <div class="map-location">
-              <span class="location-cross">＋</span>
-              <div>
-                파주, 다율동에서<small>오늘도 마음 하나가 길을 나섭니다.</small>
-              </div>
-            </div>
-            <div id="world-labels" aria-hidden="true">
-              <span id="home-label" class="world-label">⌂ 우리 집</span
-              ><span id="station-label" class="world-label destination"
-                >운정중앙역 ▣</span
-              >
-            </div>
-            <div class="map-footer">
-              <span>드래그로 둘러보기 · 핀치로 확대</span
-              ><span class="north">N ↑</span>
-            </div>
-          </section>
-          <aside class="delivery-panel" aria-label="편지 배달 정보">
-            <div class="delivery-heading">
-              <span class="eyebrow">YOUR LITTLE DELIVERY</span
-              ><span class="delivery-number">№ 001</span>
-            </div>
-            <h2 id="delivery-title">한 통의 마음,<br />배달을 시작할까요?</h2>
-            <div class="route-card">
-              <div class="route-line" aria-hidden="true">
-                <i></i><span></span><i></i>
-              </div>
-              <div class="route-stops">
-                <div>
-                  <span>보내는 곳</span><strong>다율동 우리 집</strong
-                  ><small>해오름마을 5단지</small>
-                </div>
-                <div>
-                  <span>받는 곳</span><strong>운정중앙역</strong
-                  ><small>역 앞에서 만나요</small>
-                </div>
-              </div>
-              <span class="route-arrow" aria-hidden="true">↗</span>
-            </div>
-            <div class="letter-preview">
-              <span class="mini-envelope" aria-hidden="true">✉</span>
-              <div>
-                <strong>오늘의 편지</strong>
-                <p>도착하면, 봉인을 열어볼까요?</p>
-              </div>
-              <span class="wax-mini" aria-hidden="true">♥</span>
-            </div>
-            <div class="progress-heading">
-              <span id="journey-state" role="status"
-                >사신이 신발 끈을 묶고 있어요</span
-              ><strong id="percentage">0<span>%</span></strong>
-            </div>
-            <div
-              id="progress"
-              class="progress-track"
-              role="progressbar"
-              aria-label="배달 진행률"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="0"
-            >
-              <div id="progress-fill"></div>
-            </div>
-            <div class="metrics">
-              <div>
-                <span>남은 거리</span
-                ><strong id="distance">—<small> m</small></strong>
-              </div>
-              <div>
-                <span>도착까지</span
-                ><strong id="eta">—<small> 초</small></strong>
-              </div>
-              <div class="speed-metric">
-                <span>사신의 속도</span><strong>80<small> m/s</small></strong>
-              </div>
-            </div>
-            <button id="start" class="primary-button" type="button" disabled>
-              <span id="start-label">마을 준비 중</span
-              ><span id="start-icon" aria-hidden="true">↗</span>
-            </button>
-            <button id="restart" class="restart-button" type="button" disabled>
-              ↻ 처음부터 다시 달리기
-            </button>
-            <p class="delivery-note">
-              <span aria-hidden="true">♧</span> 서두르지 않아도, 마음은 꼭
-              도착하니까요.
-            </p>
-          </aside>
+    <main id="app" aria-label="뛰는 사신 편지 배달 내비게이션">
+      <div id="map" aria-label="파주 실제 지도">
+        <div class="map-loading" id="loading">
+          <span></span>편지가 달려갈 길을 찾고 있어요
         </div>
-        <section class="bottom-note">
-          <span class="note-index">01 / THE FIRST JOURNEY</span>
-          <p>
-            화면 너머의 누군가에게, <strong>발걸음으로 전하는 안부.</strong>
-          </p>
-          <a
-            class="route-source"
-            id="route-source"
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noreferrer"
-            >OSRM · © OpenStreetMap contributors</a
-          >
-        </section>
-      </main>
-      <footer class="page-footer">
-        <span>© 뛰는 사신</span><span>빠른 세상 속, 조금 다정한 속도.</span
-        ><span>MADE OF LITTLE STEPS</span>
-      </footer>
-    </div>
-    <dialog id="letter-dialog" aria-labelledby="letter-title">
-      <button id="close-letter" class="close-dialog" aria-label="편지 닫기">
-        ×
+      </div>
+      <div class="map-shade" aria-hidden="true"></div>
+      <header class="guidance-card">
+        <div class="route-heading">
+          <button
+            id="back"
+            class="icon-button back-button"
+            aria-label="전체 배달 경로 보기"
+            data-icon="back"
+          ></button>
+          <span class="stop-dot home-dot"></span><span>다율동 우리 집</span
+          ><span class="route-separator">→</span
+          ><span class="stop-dot station-dot"></span><span>운정중앙역</span>
+        </div>
+        <div class="guidance-body">
+          <div id="turn-icon" class="turn-icon" data-icon="straight"></div>
+          <div class="direction-copy">
+            <h1 id="direction">직진</h1>
+            <div id="turn-distance">4.2<span>km</span></div>
+          </div>
+          <span id="run-status" class="run-status"><i></i>출발 준비</span>
+        </div>
+        <div class="guidance-foot">
+          <span data-icon="mail"></span
+          ><span id="guide-caption">당신의 마음을 품고, 운정중앙역으로</span
+          ><span class="delivery-id">DELIVERY 001</span>
+        </div>
+      </header>
+      <div class="desktop-wordmark" aria-hidden="true">
+        <span data-icon="mail"></span>
+        <div>뛰는 사신<small>RUNNING MESSENGER</small></div>
+        <b>마음을 전하는 길</b>
+      </div>
+      <nav class="map-controls" aria-label="지도와 배달 조작">
+        <button
+          id="compass"
+          class="floating-button compass-button"
+          aria-label="지도를 북쪽으로 정렬"
+        >
+          <span class="north-letter">N</span
+          ><span id="compass-needle" data-icon="compass"></span>
+        </button>
+        <button
+          id="overview"
+          class="floating-button"
+          aria-label="전체 경로 보기"
+          aria-pressed="false"
+          data-icon="overview"
+        ></button>
+        <span class="control-divider"></span>
+        <button
+          id="play-float"
+          class="floating-button play-control"
+          aria-label="달리기 시작"
+          data-icon="play"
+          disabled
+        ></button>
+        <button
+          id="restart"
+          class="floating-button"
+          aria-label="처음부터 다시 달리기"
+          data-icon="restart"
+          disabled
+        ></button>
+      </nav>
+      <div class="delivery-toast" id="toast" role="status" hidden></div>
+      <button
+        id="recenter"
+        class="recenter-button"
+        aria-label="전령의 현재 위치로 돌아가기"
+      >
+        <span data-icon="locate"></span>내 위치로
       </button>
-      <div class="arrival-stamp">DELIVERED WITH LOVE</div>
-      <div class="opened-envelope" aria-hidden="true"><span>♥</span></div>
-      <p class="eyebrow">마음이 무사히 도착했어요</p>
+      <div class="map-credit">
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noreferrer"
+          >© OpenStreetMap contributors</a
+        ><span>©</span
+        ><a
+          href="https://carto.com/attributions"
+          target="_blank"
+          rel="noreferrer"
+          >CARTO</a
+        >
+      </div>
+      <section class="bottom-bar" aria-label="배달 진행 정보">
+        <div class="trip-summary">
+          <strong id="time-left">53<small>초</small></strong
+          ><span class="summary-dot">·</span
+          ><span id="distance-left">4.2km</span
+          ><span class="summary-dot">·</span
+          ><span id="arrival-clock">도착 예정</span>
+        </div>
+        <div class="playback-row">
+          <button
+            id="play"
+            class="primary-play play-control"
+            aria-label="달리기 시작"
+            data-icon="play"
+            disabled
+          ></button>
+          <div class="slider-wrap">
+            <input
+              id="scrubber"
+              type="range"
+              min="0"
+              max="1000"
+              step="1"
+              value="0"
+              aria-label="배달 진행 위치"
+              aria-valuetext="0% 배달"
+              disabled
+            />
+            <div class="slider-labels">
+              <span id="progress-label">편지를 보내볼까요?</span
+              ><span id="percent">0%</span>
+            </div>
+          </div>
+        </div>
+        <div class="bar-footer">
+          <span><i></i>80m/s의 작은 기적</span
+          ><span>한 걸음마다, 마음 가까이</span>
+        </div>
+      </section>
+      <div id="error-panel" class="error-panel" role="alert" hidden>
+        <span data-icon="mail"></span>
+        <h2>지도를 열지 못했어요</h2>
+        <p id="error-message"></p>
+        <button id="reload">다시 열기</button>
+      </div>
+    </main>
+    <dialog id="letter-dialog" aria-labelledby="letter-title">
+      <button
+        id="close-letter"
+        class="close-letter icon-button"
+        aria-label="편지 닫기"
+        data-icon="close"
+      ></button>
+      <div class="delivered-label"><span></span>DELIVERED WITH LOVE</div>
+      <div class="envelope" aria-hidden="true">
+        <div class="envelope-letter"></div>
+        <div class="envelope-flap"></div>
+        <div class="envelope-front"></div>
+        <div class="envelope-seal">♥</div>
+      </div>
+      <p class="letter-kicker">운정중앙역에 마음이 도착했어요</p>
       <h2 id="letter-title">오늘도, 잘 도착했어.</h2>
       <p class="letter-body">
         바쁜 하루 속에서도<br />네 생각이 나서 편지를 보냈어.<br /><br />조금
@@ -179,14 +174,11 @@
         하루도 수고했어.<br />우리, 곧 만나자.
       </p>
       <p class="letter-sign">다율동에서, 마음을 담아</p>
-      <button id="letter-restart" class="primary-button">
-        한 번 더 마음 보내기 <span aria-hidden="true">↗</span>
+      <button id="letter-restart" class="letter-restart">
+        <span data-icon="restart"></span>다시 달리기
       </button>
     </dialog>
-    <noscript
-      >이 작은 마을은 JavaScript가 필요해요. 브라우저 설정에서 JavaScript를
-      켜주세요.</noscript
-    >
-    <script type="module" src="/src/main.js"></script>
+    <noscript>편지 배달을 시작하려면 JavaScript를 켜주세요.</noscript>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>

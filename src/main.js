@@ -1,98 +1,148 @@
 import "./style.css";
-import { Journey, makeRoute, SPEED } from "./journey.js";
-import { createWorld } from "./world.js";
+import { Journey, makeRoute, SPEED, distanceText } from "./journey.js";
+import { createNavigationMap } from "./navigation-map.js";
+import { icon } from "./icons.js";
 
 const $ = (selector) => document.querySelector(selector);
-const start = $("#start");
-const restart = $("#restart");
-const dialog = $("#letter-dialog");
+for (const element of document.querySelectorAll("[data-icon]"))
+  element.innerHTML = icon(element.dataset.icon);
+const dialog = $("#letter-dialog"),
+  scrubber = $("#scrubber");
 let journey,
-  world,
-  overview = false,
+  route,
+  navigation,
+  scrubbing = false,
+  wasRunning = false;
+let lastTime = 0,
+  lastUI = 0,
+  frameId,
   arrivalElapsed = 0,
   arrivalShown = false;
-let lastTime = 0,
-  animationTime = 0;
-let frameId, renderedState;
-const format = (value) => Math.ceil(value).toLocaleString("ko-KR");
-
-function refreshUI() {
-  const state = journey.state;
-  if (renderedState !== state) {
-    const titles = {
-      ready: "한 통의 마음,<br/>배달을 시작할까요?",
-      running: "작은 발걸음에,<br/>마음을 싣고 있어요.",
-      paused: "잠깐의 쉼도,<br/>여정의 일부니까요.",
-      arrived: "당신의 마음이,<br/>무사히 도착했어요.",
-    };
-    $("#delivery-title").innerHTML = titles[state];
-    renderedState = state;
-  }
-  const percentage = Math.floor(journey.progress * 100);
-  $("#percentage").innerHTML = percentage + "<span>%</span>";
-  $("#progress-fill").style.width = journey.progress * 100 + "%";
-  $("#progress").setAttribute("aria-valuenow", percentage);
-  $("#distance").innerHTML = format(journey.remaining) + "<small> m</small>";
-  $("#eta").innerHTML =
-    Math.ceil(journey.remaining / SPEED) + "<small> 초</small>";
-  const labels = {
-    ready: [
-      "편지 보내기 · 출발",
-      "↗",
-      "사신이 신발 끈을 묶고 있어요",
-      "출발을 기다리는 중",
-    ],
-    running: [
-      "잠깐 쉬어가기",
-      "Ⅱ",
-      "당신의 마음을 품고 달리는 중",
-      "편지를 배달하고 있어요",
-    ],
-    paused: [
-      "이어서 달리기",
-      "↗",
-      "잠시 숨을 고르고 있어요",
-      "잠시 쉬어가는 중",
-    ],
-    arrived: [
-      "도착한 편지 열기",
-      "✉",
-      "마음이 무사히 도착했어요",
-      "운정중앙역 · 배달 완료",
-    ],
-  };
-  const [label, icon, description, mapStatus] = labels[state];
-  $("#start-label").textContent = label;
-  $("#start-icon").textContent = icon;
-  if ($("#journey-state").textContent !== description)
-    $("#journey-state").textContent = description;
-  $("#map-status").textContent = mapStatus;
-  restart.disabled = state === "ready";
+let toastTimer, previousState;
+const getFrame = () => ({
+  position: route.sample(journey.traveled),
+  state: journey.state,
+  traveled: journey.traveled,
+  scrubbing,
+});
+function notice(message) {
+  $("#toast").textContent = message;
+  $("#toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    $("#toast").hidden = true;
+  }, 3200);
 }
-function reset(andRun = false) {
-  dialog.close();
-  journey.reset();
-  world.reset();
-  arrivalElapsed = 0;
-  arrivalShown = false;
-  if (andRun) journey.toggle();
-  lastTime = 0;
-  refreshUI();
+function mapMode(mode) {
+  $("#overview").setAttribute("aria-pressed", String(mode === "overview"));
+  $("#overview").setAttribute(
+    "aria-label",
+    mode === "overview" ? "추격 시점으로 돌아가기" : "전체 경로 보기",
+  );
+  $("#recenter").classList.toggle("is-detached", mode !== "following");
+}
+function refreshUI() {
+  const state = journey.state,
+    progress = Math.round(journey.progress * 100);
+  const seconds = Math.ceil(journey.remaining / SPEED);
+  $("#time-left").innerHTML =
+    seconds >= 60
+      ? Math.floor(seconds / 60) +
+        "<small>분</small> " +
+        (seconds % 60) +
+        "<small>초</small>"
+      : seconds + "<small>초</small>";
+  $("#distance-left").textContent = distanceText(journey.remaining);
+  const arrival = new Date(Date.now() + seconds * 1000);
+  const clock = new Intl.DateTimeFormat("ko-KR", {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(arrival);
+  $("#arrival-clock").textContent =
+    state === "arrived" ? "배달 완료" : clock + " 도착";
+  const guidance = route.guidance(journey.traveled);
+  if ($("#direction").textContent !== guidance.label) {
+    $("#direction").textContent = guidance.label;
+    $("#turn-icon").innerHTML = icon(guidance.type);
+  }
+  const distance = distanceText(guidance.distance);
+  $("#turn-distance").innerHTML = distance.replace(
+    /(km|m)$/,
+    "<span>$1</span>",
+  );
+  if (!scrubbing) scrubber.value = String(Math.round(journey.progress * 1000));
+  scrubber.style.setProperty("--progress", journey.progress * 100 + "%");
+  scrubber.setAttribute(
+    "aria-valuetext",
+    progress + "% 배달, " + distanceText(journey.remaining) + " 남음",
+  );
+  $("#percent").textContent = progress + "%";
+  if (previousState !== state) {
+    const status = {
+      ready: "출발 준비",
+      running: "배달 중",
+      paused: "잠시 쉬는 중",
+      arrived: "배달 완료",
+    }[state];
+    $("#run-status").innerHTML = "<i></i>" + status;
+    $("#guide-caption").textContent = {
+      ready: "당신의 마음을 품고, 운정중앙역으로",
+      running: "편지 한 통, 발걸음으로 전하는 안부",
+      paused: "서두르지 않아도, 마음은 꼭 도착하니까요",
+      arrived: "편지가 무사히 도착했어요. 봉인을 열어보세요",
+    }[state];
+    $("#progress-label").textContent = {
+      ready: "편지를 보내볼까요?",
+      running: "마음을 전하는 중",
+      paused: "잠시 숨을 고르고 있어요",
+      arrived: "4.2km를 달려온 마음",
+    }[state];
+    for (const button of document.querySelectorAll(".play-control")) {
+      button.innerHTML = icon(
+        state === "running" ? "pause" : state === "arrived" ? "mail" : "play",
+      );
+      button.setAttribute(
+        "aria-label",
+        {
+          ready: "달리기 시작",
+          running: "일시정지",
+          paused: "이어서 달리기",
+          arrived: "도착한 편지 열기",
+        }[state],
+      );
+    }
+    previousState = state;
+  }
 }
 function openLetter() {
   if (!dialog.open) dialog.showModal();
 }
-start.addEventListener("click", () => {
-  if (journey.state === "arrived") {
-    arrivalShown = true;
-    openLetter();
-    return;
-  }
+function restart() {
+  if (!journey) return;
+  dialog.close();
+  journey.reset();
   journey.toggle();
+  arrivalElapsed = 0;
+  arrivalShown = false;
+  scrubbing = false;
+  navigation.follow(true);
+  lastTime = 0;
   refreshUI();
-});
-restart.addEventListener("click", () => reset(true));
-$("#letter-restart").addEventListener("click", () => reset(true));
+  notice("새로운 마음을 품고, 다시 출발해요");
+}
+for (const button of document.querySelectorAll(".play-control"))
+  button.addEventListener("click", () => {
+    if (!journey) return;
+    if (journey.state === "arrived") {
+      arrivalShown = true;
+      openLetter();
+      return;
+    }
+    journey.toggle();
+    refreshUI();
+  });
+$("#restart").addEventListener("click", restart);
+$("#letter-restart").addEventListener("click", restart);
 $("#close-letter").addEventListener("click", () => dialog.close());
 dialog.addEventListener("click", (event) => {
   const rect = dialog.getBoundingClientRect();
@@ -104,98 +154,126 @@ dialog.addEventListener("click", (event) => {
   )
     dialog.close();
 });
-$("#camera").addEventListener("click", (event) => {
-  if (!world) return;
-  overview = !overview;
-  world.setOverview(overview);
-  event.currentTarget.setAttribute("aria-pressed", String(overview));
-  event.currentTarget.innerHTML =
-    '<span aria-hidden="true">⌖</span> ' +
-    (overview ? "사신 따라가기" : "전체 지도");
+$("#overview").addEventListener("click", () => navigation?.overview());
+$("#back").addEventListener("click", () => navigation?.overview());
+$("#recenter").addEventListener("click", () => {
+  navigation?.follow(true);
+  notice("전령의 발걸음을 따라갑니다");
 });
+$("#compass").addEventListener("click", () => navigation?.north());
+$("#reload").addEventListener("click", () => location.reload());
+scrubber.addEventListener("pointerdown", () => {
+  scrubbing = true;
+  wasRunning = journey.state === "running";
+});
+scrubber.addEventListener("input", () => {
+  journey.seek(Number(scrubber.value) / 1000);
+  if (journey.state !== "arrived") {
+    arrivalShown = false;
+    arrivalElapsed = 0;
+  }
+  refreshUI();
+  navigation.update(performance.now(), 0, true);
+});
+function endScrub() {
+  if (!scrubbing) return;
+  scrubbing = false;
+  if (wasRunning && journey.state !== "arrived") journey.state = "running";
+  lastTime = 0;
+  refreshUI();
+}
+scrubber.addEventListener("change", endScrub);
+window.addEventListener("pointerup", endScrub);
+window.addEventListener("pointercancel", endScrub);
 function animate(now) {
   if (document.hidden) {
     lastTime = 0;
     frameId = requestAnimationFrame(animate);
     return;
   }
-  const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.1) : 0;
+  const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.25) : 0;
   lastTime = now;
-  animationTime += dt;
-  journey.update(dt);
-  if (journey.state === "arrived" && !arrivalShown) {
+  if (!scrubbing) journey.update(dt);
+  if (journey.state === "arrived" && !arrivalShown && !scrubbing) {
     arrivalElapsed += dt;
-    if (arrivalElapsed >= 1.6) {
+    if (arrivalElapsed > 1) {
       arrivalShown = true;
       openLetter();
     }
   }
-  refreshUI();
-  world.render(journey, dt, animationTime);
+  navigation.update(now, dt);
+  if (now - lastUI > 100) {
+    refreshUI();
+    lastUI = now;
+  }
+  $("#compass-needle").style.transform =
+    "rotate(" + -navigation.map.getBearing() + "deg)";
   frameId = requestAnimationFrame(animate);
 }
+function fail(error) {
+  console.error("배달 지도를 열 수 없습니다.", error);
+  $("#loading")?.remove();
+  $("#error-message").textContent =
+    error.message || "WebGL을 지원하는 브라우저와 인터넷 연결이 필요해요.";
+  $("#error-panel").hidden = false;
+  for (const button of document.querySelectorAll(
+    ".play-control, #restart, #overview, #back, #compass, #recenter",
+  ))
+    button.disabled = true;
+}
 async function init() {
-  let response;
   try {
     const request = await fetch(
       import.meta.env.BASE_URL + "data/osrm-response.json",
-      { signal: AbortSignal.timeout(5000) },
+      { signal: AbortSignal.timeout(8000) },
     );
-    if (request.ok) response = await request.json();
-  } catch {
-    /* An offline/malformed route gets a clearly labeled local fallback. */
-  }
-  const route = makeRoute(response);
-  journey = new Journey(route.distance);
-  $("#route-source").textContent =
-    route.source === "osrm"
-      ? "OSRM · © OpenStreetMap contributors"
-      : "곡선 대체 경로 · 연출용";
-  $("#route-source").title =
-    "배경 건물은 절차적 연출입니다. 실제 보행 안내 경로가 아닙니다.";
-  try {
-    world = createWorld($("#scene"), route);
-    start.disabled = false;
+    if (!request.ok)
+      throw new Error("저장한 경로를 읽지 못했어요. 페이지를 다시 열어주세요.");
+    route = makeRoute(await request.json());
+    journey = new Journey(route.distance);
+    navigation = await createNavigationMap(
+      $("#map"),
+      route,
+      getFrame,
+      mapMode,
+      notice,
+    );
+    $("#loading")?.remove();
+    for (const button of document.querySelectorAll(".play-control, #restart"))
+      button.disabled = false;
+    scrubber.disabled = false;
     refreshUI();
-    frameId = requestAnimationFrame(animate);
-    // Read-only observability for smoke tests and local performance checks.
     Object.defineProperty(window, "__MESSENGER__", {
       configurable: true,
       get: () => ({
         state: journey.state,
         traveled: journey.traveled,
         distance: route.distance,
-        source: route.source,
         progress: journey.progress,
-        overview,
-        ...world.diagnostics,
+        coordinate: route.sample(journey.traveled).coordinate,
+        routePoints: route.coordinates.length,
+        scrubbing,
+        ...navigation.diagnostics,
       }),
     });
-    rendererEvents();
+    frameId = requestAnimationFrame(animate);
+    navigation.map.getCanvas().addEventListener("webglcontextlost", () => {
+      cancelAnimationFrame(frameId);
+      if (journey.state === "running") journey.toggle();
+      refreshUI();
+      notice("지도 연결을 복구하고 있어요");
+    });
+    navigation.map
+      .getCanvas()
+      .addEventListener("webglcontextrestored", () => location.reload());
   } catch (error) {
-    console.error("3D 마을을 만들 수 없습니다.", error);
-    $("#scene").innerHTML =
-      '<div class="scene-error"><strong>작은 마을을 열지 못했어요.</strong><p>WebGL을 지원하는 브라우저에서 하드웨어 가속을 켠 후 다시 열어주세요.</p><button type="button" onclick="location.reload()">다시 열기 ↻</button></div>';
-    $("#start-label").textContent = "3D 화면을 확인해주세요";
-    $("#journey-state").textContent = "WebGL을 사용할 수 없어요";
-    $("#camera").disabled = true;
+    fail(error);
   }
-}
-function rendererEvents() {
-  $("#scene canvas").addEventListener("webglcontextlost", (event) => {
-    event.preventDefault();
-    cancelAnimationFrame(frameId);
-    if (journey.state === "running") journey.toggle();
-    refreshUI();
-    $("#map-status").textContent = "3D 연결 복구 중 · 잠시 기다려주세요";
-  });
-  $("#scene canvas").addEventListener("webglcontextrestored", () =>
-    location.reload(),
-  );
 }
 window.addEventListener("pagehide", () => {
   cancelAnimationFrame(frameId);
-  world?.dispose();
+  clearTimeout(toastTimer);
+  navigation?.dispose();
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
