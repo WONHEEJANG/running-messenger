@@ -177,8 +177,21 @@ export async function createNavigationMap(
               ),
             );
             map.setLayoutProperty(layer.id, "text-field", localField);
-            map.setPaintProperty(layer.id, "text-color", "#bdc9da");
-            map.setPaintProperty(layer.id, "text-halo-color", "#202630");
+            map.setPaintProperty(layer.id, "text-color", "#cfd9e6");
+            map.setPaintProperty(layer.id, "text-halo-color", "#1b2028");
+            // 도로명·지명·건물번호를 조금 더 또렷하게(내비 가독성)
+            const size = layer.layout["text-size"];
+            const boost = (v) => Math.min(Math.round(v * 1.3), 16);
+            if (/^(roadname|housenumber|place_|poi_)/.test(layer.id)) {
+              if (typeof size === "number") {
+                map.setLayoutProperty(layer.id, "text-size", boost(size));
+              } else if (size?.stops) {
+                map.setLayoutProperty(layer.id, "text-size", {
+                  ...size,
+                  stops: size.stops.map(([zoom, value]) => [zoom, boost(value)]),
+                });
+              }
+            }
           }
         }
         const split = route.split(0);
