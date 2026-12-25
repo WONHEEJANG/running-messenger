@@ -1,111 +1,87 @@
-# 뛰는 사신 v3 · Running Messenger
+# 뛰는 사신 v4 · Running Messenger
 
-실제 파주 다크 지도 위를 작은 산타 전령이 달려 편지를 전합니다. **MapLibre GL + Carto Dark Matter + Three.js 커스텀 레이어**로 v1의 디오라마를 전면 교체했습니다. API 키 없이 동작하며 소리는 없습니다.
+지도 위를 달리는 전령이 마음을 전하는 앱입니다. **TDS(Toss Design System) UI + MapLibre 실지도 + 실제 위치**로 v4를 새로 만들었고, **앱인토스(Apps in Toss) WebView 미니앱**으로 빌드(`.ait`)합니다.
+기존 v3의 `#m=<deflate+base64url>` 링크 페이로드 형식은 그대로라 v3로 만든 편지 링크도 v4에서 열립니다.
 
+## v4 — TDS · 실제 위치 · 앱인토스
 
-## v3 — 실제 서비스 수준 편지 배달 (2026-12-25)
+### ① TDS UI (`@toss/tds-mobile` 2.5.1)
+- **TDS Mobile(React 18)로 UI 레이어를 다시 작성**했습니다. 상단 경로 상태 카드(흰색 20px 라운드 카드, Toss Blue `#3182F6`), 지도 플로팅 버튼(나침반·전체 경로·지도 테마), 하단 진행 바(TDS `Slider` + 재생 버튼), 편지 쓰기 **TDS `BottomSheet`**, 도착 편지 시트, 우편함 시트가 모두 TDS 컴포넌트입니다.
+- 폼은 TDS `TextField`·`TextArea`·`SearchField`·`SegmentedControl`(이동 속도) ·`Button`·`Toast`를 씁니다.
+- 토스 앱 안에서는 `TDSMobileAITProvider`(safe area·UA 주입), 일반 웹에서는 `TDSMobileProvider` + `@toss/tds-colors/colors.light.css`(TDS 색상 토큰 `--adaptive*`)로 같은 화면을 그립니다.
+- 글꼴은 Pretendard Variable(jsDelivr) — 토스 앱 밖에서도 같은 서체.
+- 여전히 Three.js로 만든 전령 3종(**산타 전령 · 조선 사신 · 하얀 토끼**)과 3D 미리보기가 편지 쓰기 시트에 있습니다.
 
-별도 백엔드·계정·DB 없이 **링크 하나만 카톡/문자로 보내면 바로 주고받는** 구조입니다. 편지 내용·출발지·도착지·전령·이동 모드·보낸 시각을 UTF-8 + deflate 압축 base64url 페이로드(`#m=<...>`)로 링크 해시에 담습니다. (서버 저장 없음)
+### ② 실제 지도 + 실제 위치
+- **지도**: MapLibre GL + Carto 벡터 스타일. 밝은 **Positron**(기본)과 **Dark Matter**(우측 하단 🌙 버튼)를 전환합니다. 스타일 연결 실패 시 OpenFreeMap(positron/dark) 폴백 + 출처 표기.
+- **내 위치**: 앱 진입 시 `@apps-in-toss/web-framework`의 `Device.getLocation`(앱인토스) → `navigator.geolocation`(웹) 순으로 실제 좌표를 받아 **출발지로 자동 세팅**하고 Nominatim 역지오코딩으로 동네/장소 이름을 표시합니다(도로명만 나오면 동(洞) 이름 사용).
+  - 도착지는 내 위치에 맞춰 자동 선택: 서울역 반경 80km·서울역이 더 가까우면 **경복궁**, 그 외에는 **운정중앙역**.
+  - 권한 거부·시간 초과·미지원 시 저장된 `다율동 우리 집 → 운정중앙역` 경로(60점·4,227.85m)로 폴백하고, 카드의 **`내 위치로 출발하기`** 칩으로 다시 요청할 수 있습니다. 편지 쓰기 시트의 `내 위치` 버튼도 같은 경로를 씁니다.
+  - 장거리(예: 제주 → 운정중앙역 550km)는 카메라를 넓게(zoom 9.4) 보고 전령을 줌에 맞춰 키워 화면에서 보이게 합니다.
+- **실제 경로**: 출발지↔도착지 사이 OSRM 실제 도로 경로를 3D 전령이 달립니다(실패 시 곡선 폴백 + `대체 경로` 배지).
+- **장소 검색(Nominatim 한국어) · 지도에서 직접 찍기 · 프리셋 2종**(다율동 우리 집→운정중앙역, 서울역→경복궁).
+- **이동 모드**: 미리보기 45초 / 실시간 5·15·30분 / 실제 달리기 8km/h. 실시간은 `sentAt` 기준으로 계산되어 링크를 늦게 열어도 그만큼 달려 있거나 도착해 있습니다.
 
-- **편지 쓰기 시트**: 보내는 사람/받는 사람, 출발지·도착지(① Nominatim 장소 검색 ② 내 위치 GPS ③ 지도에서 직접 찍기 ④ 빠른 프리셋), 제목·본문(실시간 글자수, 300자 제한), 전령 캐릭터 3종(**산타 전령 · 조선 사신 · 하얀 토끼**, Three.js 치비 + 실시간 3D 미리보기), 이동 속도(미리보기 약 45초 / 실시간 5·15·30분 / 실제 달리기 8km/h).
-- **공유 링크 화면**: 링크 복사(토스트) · `navigator.share` 공유(미지원 시 복사 폴백) · 직접 보기. 링크가 길면 원인을 알려주는 검증 메시지를 표시합니다.
-- **수신자 화면**: 링크를 열면 두 좌표 사이 **실제 OSRM 경로**를 조회해 3D 전령이 달립니다(실패 시 곡선 보간 폴백 + `대체 경로` 배지). 상단 카드에 보낸이 → 받는이 / 출발지 → 도착지, 실시간 모드 배지(`실시간` vs `미리보기`), `지금 도착 보기` 스킵 버튼. 실시간 링크는 `sentAt` 기준 경과 시간만큼 이미 달려 있거나 도착한 상태로 열립니다.
-- **도착 편지 카드**: 봉인 열림 애니메이션, 보낸 사람·받는 사람·경로·총 거리·소요 시간, **나도 답장 보내기**(보낸이↔받는이, 출발지↔도착지 자동 반전 + 제목 `Re:`), 다시 보기.
-- **잘못된 링크**: 안전한 안내 오버레이 + `기본 데모로 돌아가기`.
-- **우편함**: 최근 보낸/받은 편지 최대 10통을 `localStorage`에 저장해 다시 열 수 있습니다(`src/mailbox.js`).
-- **PWA/모바일 폴리싱**: `manifest.webmanifest`, 아이콘, OG/Twitter 메타(카톡·문자 미리보기), `viewport-fit=cover` + `env(safe-area-inset-*)`.
-- **코드 구조**: `src/payload.js`(페이로드 인코딩/검증/답장 반전/실시간 진행률) · `src/geo.js`(Nominatim 검색·역지오코딩, OSRM 경로) · `src/characters.js`(전령 3종 + 미리보기) · `src/mailbox.js` · `src/journey.js`(일반 경로·곡선 폴백·실시간 동기화).
+### ③ 편지 · 공유 · 우편함
+- 편지 쓰기 → 제목·본문(300자) → 전령 캐릭터(3D 미리보기) → 이동 속도 → **공유 링크 생성**(웹 `#m=...`, 앱인토스 `intoss://running-messenger?m=...` 딥링크).
+- 받는 사람 화면: 실시간 배달·`지금 도착 보기` → 도착 편지 카드(봉인 열림 애니메이션, 보낸 사람·경로·거리·시간) → **`나도 답장 보내기`**(보낸이↔받는이·출발지↔도착지 반전, 제목 `Re:`) → **다시 보기**.
+- **우편함**: 최근 10통 `localStorage`, 다시 열기.
+- 앱인토스: `Share.createLink`(실패 시 웹 링크 폴백) · `Share.sendMessage` · `graniteEvent` `backEvent`(시트 닫기 → 없으면 `Screen.close`). `Environment.initialURL`(`schemeUri`)의 `m` 파라미터로 딥링크 진입을 읽습니다.
 
-### 라이브·배포
-
-- Firebase Hosting: https://chatting-6339f.web.app (프로젝트 `chatting-6339f`, 사이트 `chatting-6339f`)
-- GitHub Pages 백업: https://wonheejang.github.io/running-messenger/ (`GITHUB_ACTIONS` 감지 시 base `/running-messenger/`)
-- 배포: `firebase deploy --only hosting --project chatting-6339f` · `main` push 시 GitHub Actions가 Pages로 배포
+### ④ 앱인토스 빌드
+- 설정: `apps-in-toss.config.ts` (SDK 3.x — `appName: "running-messenger"`, 권한 `geolocation`, `clipboard write`, 라이트 내비게이션 바(뒤로가기·제목), `webBundleDir: "dist"`).
+- `npm run build` = `vite build && ait build` → 루트에 `running-messenger.ait` 생성. 웹만 빌드하려면 `npm run build:web`.
+- 콘솔 제출 자료(로고 600×600·스크린샷 636×1048·앱 정보 초안)는 `store/` 폴더에 있습니다 → `store/apps-in-toss-submission.md`.
 
 ## 실행
 
-이 맥의 기본 Homebrew Node 대신 지정된 nvm Node를 사용합니다.
-
 ```sh
-export PATH="$HOME/.nvm/versions/node/v20.20.1/bin:$PATH"
-cd ~/Projects/running-messenger
+export PATH="$HOME/.nvm/versions/node/v20.20.1/bin:$PATH"   # Node 20
 npm install
-npm run dev
+npm run dev        # http://127.0.0.1:5173/
+npm run build      # dist/ + running-messenger.ait
+npm test           # node --test 단위 테스트 (27개)
+npm run test:e2e   # Playwright (모바일 390×844 중심)
 ```
 
-개발 주소: [http://localhost:5173/running-messenger/](http://localhost:5173/running-messenger/)
+> 이 맥(원희 님 맥북)의 기본 Homebrew Node 대신 지정된 nvm Node를 씁니다. 최신 Node 26에서는 `vite build`가 힙 한도로 실패하므로 Node 20을 쓰세요.
 
-```sh
-npm run build     # dist/ 생성
-npm run preview   # http://localhost:4173/running-messenger/
-npm test          # 경로·상태·스크러빙 단위 테스트
-npm run test:e2e  # 설치된 Google Chrome으로 데스크톱·모바일 검증
-```
+CI/샌드박스에서 시스템 Chrome이 없으면 `PW_CHROME_PATH=<Chromium 실행 파일>`로 실행 파일을 지정할 수 있습니다.
 
-지도 타일·스타일·지명 글리프를 받으려면 인터넷 연결이 필요합니다. 캐릭터 모델과 UI 아이콘은 외부 파일을 사용하지 않습니다.
-
-## 조작
-
-- 하단 파란 재생 버튼 또는 우측 재생 버튼으로 출발합니다. 다시 누르면 일시정지·재개합니다.
-- 진행률 슬라이더를 드래그하거나 방향키·Home·End로 이동하면 전령과 지나온/남은 경로가 즉시 바뀝니다. 재생 중 드래그할 때는 이동을 잠깐 멈추고 놓은 위치에서 이어 달립니다. 일시정지 상태는 유지합니다.
-- 지도를 드래그·회전·핀치 줌하면 자동 추적이 해제됩니다. **내 위치로**를 누르면 전령 뒤의 추격 시점으로 복귀합니다. 실제 기기의 GPS를 요청하지 않습니다.
-- 우측 지도 아이콘 또는 상단 뒤로 아이콘은 전체 경로 보기입니다. 지도 아이콘을 다시 누르면 추격 시점으로 돌아갑니다.
-- 나침반은 현재 지도 방위를 표시합니다. 누르면 북쪽으로 정렬하고 자유 탐색 상태가 됩니다.
-- 우측 다시 뛰기와 편지의 **다시 달리기**는 0%에서 새 배달을 시작합니다.
-- 도착하면 봉인이 열리는 편지 카드가 나타납니다. Esc·닫기·바깥 클릭으로 닫고 재생 버튼으로 다시 열 수 있습니다. 슬라이더를 뒤로 이동하면 이전 구간부터 다시 달릴 수도 있습니다.
-
-## 경로·캐릭터·지도
-
-- 출발: 다율동 해오름마을 5단지 `(37.7423, 126.7324)`.
-- 도착: 운정중앙역 `(37.71614, 126.72841)`.
-- `public/data/osrm-response.json`은 v1 파일을 **수정 없이** 보존합니다. OSRM 응답 58점에 원래 양끝점을 더한 60점, 로컬 미터 평면 투영 총거리 **4,227.85m**입니다. 속도 **80m/s**, 완주 약 **53초**입니다. 체험을 위한 속도이며 실제 보행 안내가 아닙니다.
-- 산타 모자·코트·장갑·부츠·초록 편지 보따리를 Three.js 기본 도형으로 만듭니다. MapLibre의 MercatorCoordinate·커스텀 레이어 행렬로 지면에 붙이고 지도와 WebGL 컨텍스트를 공유합니다. 바닥 그림자는 캔버스 그라데이션 디스크입니다.
-- 기본 시점: zoom 17.8 / pitch 58°, 진행 방향을 부드럽게 따라가는 bearing. 지면상의 전령 위치는 화면 세로 약 63.5%, 캐릭터 높이는 기본 시점에서 약 90px입니다.
-- 남은 경로는 파랑, 지나온 경로는 회색입니다. 생성한 흰 셰브론을 경로 위에 일정 간격으로 배치하고 앞으로 흐르게 합니다. 경로/화살표 데이터 갱신은 약 10~14Hz, 지도와 캐릭터는 프레임에 맞춰 렌더링합니다.
-- 원본 Carto 스타일 URL·벡터 소스·도로와 지명 배치를 사용하며, 내비게이션 가독성을 위해 배경·건물·도로·문자의 색 대비와 한국어 이름 우선순위를 조정합니다. 초기 스타일 연결 실패 시 OpenFreeMap Dark를 사용합니다.
-- DPR은 최대 2, 저폴리 캐릭터·가짜 그림자를 사용합니다. `prefers-reduced-motion`에서는 팔다리·바운스·셰브론 흐름·편지 장식 모션을 줄입니다. 숨겨진 탭에서는 배달 진행을 멈춥니다.
+## 라이브·배포
+- 웹: https://chatting-6339f.web.app (Firebase Hosting, 프로젝트 `chatting-6339f`)
+- GitHub Pages 백업: https://wonheejang.github.io/running-messenger/ (`main` push 시 `.github/workflows/deploy.yml`이 `npm run build`→dist 배포)
+- Firebase 배포: `npm run build:web && firebase deploy --only hosting --project chatting-6339f`
 
 ## 구조
 
 ```text
-index.html                       전체 화면 HUD·슬라이더·편지 dialog
-src/main.js                      UI·배달 루프·스크러빙·오류 처리
-src/journey.js                   경로 투영·표본·분할·방향 안내·상태
-src/navigation-map.js            벡터 지도·경로/셰브론·추격/전체 보기
-src/messenger.js                 산타 전령 Three.js 커스텀 레이어
-src/icons.js                     인라인 SVG 아이콘
-src/style.css                    다크 내비게이션·반응형 HUD
-public/data/osrm-response.json   변경하지 않은 v1 OSRM 응답
-vite.config.js                   루트(base "/")·VITE_BASE 환경변수·5173 포트
-playwright.config.js             Google Chrome 테스트 설정
-tests/                          단위·브라우저 테스트
-HANDOFF.md                      구현·검증·후속 과제
+index.html                       #root + 메타/OG + Pretendard
+apps-in-toss.config.ts           앱인토스 3.x 설정 (appName·권한·webBundleDir)
+src/main.jsx                     React 진입 · TDS Provider(토스 앱/일반 웹 분기)
+src/App.jsx                      지도·주행 루프·컨트롤·상태 카드·하단 바
+src/ComposeSheet.jsx             TDS BottomSheet 편지 쓰기·장소 검색·공유 링크
+src/LetterSheet.jsx              도착 편지 시트(봉인 애니메이션·답장·다시 보기)
+src/MailboxSheet.jsx             우편함 시트
+src/navigation-map.js            MapLibre 지도(라이트/다크 테마·경로·마커·카메라)
+src/messenger.js                 전령 Three.js 커스텀 레이어
+src/characters.js                전령 3종 모델 + 3D 미리보기
+src/journey.js                   경로 투영·표본·방향 안내·Journey 상태
+src/payload.js                   #m= 페이로드 인코딩/검증/답장 반전/실시간 진행률
+src/geo.js                       Nominatim 검색·역지오코딩, OSRM 경로
+src/location.js                  실제 위치 (앱인토스 Device.getLocation → 웹 geolocation)
+src/toss.js                      앱인토스 SDK 헬퍼(딥링크·공유·뒤로가기)
+src/places.js                    프리셋 2종·내 위치 기본 도착지 규칙
+src/mailbox.js                   우편함 localStorage
+src/icons.jsx · src/style.css    TDS 토큰 기반 스타일
+public/data/osrm-response.json   v1 OSRM 응답(폴백 경로, 변경 없음)
+store/                           앱인토스 제출 자료(로고·스크린샷·메타데이터)
+tests/                           단위 테스트 + tests/browser/journey.spec.js
 ```
 
-## GitHub Pages
-
-배포 URL: [https://wonheejang.github.io/running-messenger/](https://wonheejang.github.io/running-messenger/)
-
-`main` 브랜치에 push하면 `.github/workflows/deploy.yml`(GitHub Actions)이 `npm ci` → `npm run build` → `actions/deploy-pages`로 `dist/`를 GitHub Pages에 배포합니다. 기본 빌드는 `base: "/"`이고, GitHub Actions 빌드(`GITHUB_ACTIONS=true`)에서만 `/running-messenger/`로 자동 전환합니다(`VITE_BASE` 환경변수로 직접 지정 가능). 경로 JSON은 `import.meta.env.BASE_URL`로 읽고, 진입 스크립트는 상대 경로, 지도 worker는 Vite의 `?url` 자산 처리를 사용해 같은 서브패스에서 로드합니다. SPA의 별도 하위 라우트는 없습니다.
-
-지도 라이브러리는 MapLibre GL JS 6.23.1입니다. Node 20 호환을 위해 전이 의존성 `@mapbox/jsonlint-lines-primitives`를 2.0.2로 고정했습니다(2.0.3은 Node 22 이상을 요구). 지도 런타임 API는 변경하지 않습니다.
-
-## Firebase Hosting
-
-배포 URL: [https://chatting-6339f.web.app](https://chatting-6339f.web.app)
-
-2026-12-25에 오랫동안 쓰지 않던 기존 Firebase 프로젝트 `chatting-6339f`(2019년 생성, 기본 사이트가 Firebase 기본 환영 페이지였음)를 재활용해 Hosting을 추가했습니다. 같은 프로젝트의 다른 사이트 `new-sillok.web.app`은 건드리지 않습니다(`firebase.json`의 `hosting.site`를 `chatting-6339f`로 고정).
-
-```sh
-npm run build
-firebase deploy --only hosting --project chatting-6339f
-```
-
-루트(`/`)에서 서비스되므로 기본 `base`(`"/"`)로 빌드해 배포합니다. `firebase.json`은 `public: "dist"`, SPA rewrite, 정적 자산 1시간 캐시입니다.
-
-## 출처
-
-- 지도: [Carto Dark Matter](https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json), **© OpenStreetMap contributors © CARTO**. [OpenStreetMap 저작권](https://www.openstreetmap.org/copyright) · [CARTO 표시 조건](https://carto.com/attributions).
-- 대체 스타일: [OpenFreeMap Dark](https://tiles.openfreemap.org/styles/dark), © OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.
-- 저장 경로: [OSRM](https://project-osrm.org/), 원본 지도 데이터는 [ODbL](https://opendatacommons.org/licenses/odbl/) 조건을 따릅니다. 공개 라우터의 실제 보행 프로필 여부는 미확인입니다.
-- [MapLibre 커스텀 레이어 문서](https://maplibre.org/maplibre-gl-js/docs/API/interfaces/CustomLayerInterface/).
+## 조작
+- 하단 파란 재생 버튼: 출발/일시정지, 도착 후엔 편지 열기. 슬라이더: 드래그·방향키·Home·End로 이동.
+- 지도를 드래그·회전·줌하면 자동 추적이 풀리고 `내 위치로`로 전령 추격 시점으로 돌아옵니다.
+- 우측: 나침반(북쪽 정렬) · 전체 경로 보기/추적 복귀 · 지도 테마(라이트/다크).
+- `편지 쓰기`: 출발지·도착지(검색·내 위치·지도에서 찍기·프리셋), 캐릭터, 속도, 공유 링크.
+- 앱인토스 뒤로가기: 열린 시트를 닫고, 없으면 미니앱을 닫습니다.

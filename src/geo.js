@@ -35,6 +35,30 @@ export function shortPlaceName(item, fallback = "") {
   return raw || fallback;
 }
 
+/**
+ * 역지오코딩 결과에서 사람이 읽기 좋은 동네/장소 이름을 고른다.
+ * 도로명만 잡히면(예: "광양11길") 동네 이름(quarter 등)을 쓴다.
+ */
+export function reversePlaceName(item) {
+  if (!item || typeof item !== "object") return "";
+  const address = item.address || {};
+  const hood =
+    address.quarter ||
+    address.neighbourhood ||
+    address.suburb ||
+    address.city_district ||
+    address.borough ||
+    "";
+  const name = String(item.name || "").trim();
+  if (name) {
+    if (address.road && name === address.road && hood) return String(hood);
+    return name;
+  }
+  return String(
+    hood || address.city || address.county || address.province || "",
+  ).trim();
+}
+
 export async function searchPlaces(query, { signal, limit = 5 } = {}) {
   const q = query.trim();
   if (q.length < 2) return [];
@@ -64,7 +88,7 @@ export async function reversePlace(coord, { signal } = {}) {
     const response = await fetchWithTimeout(url, { signal, timeout: 6000 });
     if (!response.ok) throw new Error("reverse failed");
     const item = await response.json();
-    const name = shortPlaceName(item, "");
+    const name = reversePlaceName(item) || shortPlaceName(item, "");
     if (!name) return fallback;
     return { n: name, c: [lon, lat] };
   } catch (error) {

@@ -22,7 +22,10 @@ export function createMessengerLayer(
   getFrame,
   reducedMotion,
   initialCharacter = DEFAULT_CHARACTER_ID,
+  scaleBoost = 1,
 ) {
+  let scaleMultiplier =
+    Number.isFinite(scaleBoost) && scaleBoost > 0 ? scaleBoost : 1;
   let renderer, scene, camera, courier, body, parcel, shadow;
   let limbs = [];
   let characterId = isCharacterId(initialCharacter)
@@ -104,6 +107,9 @@ export function createMessengerLayer(
       }
       mountCharacter(id);
     },
+    setScale(boost) {
+      if (Number.isFinite(boost) && boost > 0) scaleMultiplier = boost;
+    },
     render(gl, args) {
       const now = performance.now();
       const dt = lastNow ? Math.min((now - lastNow) / 1000, 0.1) : 0;
@@ -137,7 +143,8 @@ export function createMessengerLayer(
         position.coordinate,
         0.1,
       );
-      const scale = coordinate.meterInMercatorCoordinateUnits() * 5.8;
+      const scale =
+        coordinate.meterInMercatorCoordinateUnits() * 5.8 * scaleMultiplier;
       localMatrix
         .makeTranslation(coordinate.x, coordinate.y, coordinate.z)
         .scale(new THREE.Vector3(scale, -scale, scale))

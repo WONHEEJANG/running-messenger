@@ -1,60 +1,36 @@
-# 인수인계 · 뛰는 사신 v2
+# 인수인계 · 뛰는 사신 v4 (앱인토스 · TDS · 실위치)
 
-## 이번 변경
+## 이번 변경 (v3 → v4)
 
-BRIEF_V2.md를 기준으로 v1의 파스텔 종이 UI와 절차적 마을·OrbitControls·world.js를 제거했다. API 키 없는 MapLibre 실지도 위에 Three.js 산타 전령을 놓고 전체 화면 다크 내비게이션으로 교체했다.
+지시: **"앱인토스로 내주고, ui는 tds로 만들어주고, 실제 지도랑 실제 위치 활용하는걸로 디벨롭해"**
 
-- Carto Dark Matter 스타일 URL `curl -sI` HTTP 200 확인. 공급자 소스·도로·지명 레이아웃을 유지하고 다크 차콜 대비와 현지 이름 우선순위를 조정.
-- Three.js 커스텀 레이어: 같은 WebGL 컨텍스트, MercatorCoordinate 지면 위치, 카메라 행렬 결합. 큰 얼굴·산타 모자·빨간 코트·흰 장갑·부츠·초록 자루·편지·팔다리 스윙·바운스·가짜 원 그림자. 외부 모델·이미지·소리 없음.
-- 기본 zoom 17.8, pitch 58°, 전령 지면 위치 y≈63.5%. 기본 시점에서 전령 높이 약 90px. 지도 bearing과 몸 방향을 부드럽게 회전.
-- 원본 경로 JSON은 그대로 유지. 원래 양끝점 포함 60점 / 4,227.8525m / 80m/s / 약 53초.
-- 파란 남은 경로·회색 지나온 경로, 생성한 흰 셰브론의 전방 흐름. 약 10~14Hz GeoJSON 갱신.
-- 상단 파란 방향 안내, 우측 나침반·전체 경로·재생·재시작, 내 위치로 버튼, 하단 시간/거리/도착 시각·네이티브 range 슬라이더.
-- 지도 직접 조작 시 추적 해제. 내 위치로·전체 경로 토글로 명시적으로 복귀. GPS 권한 요청 없음.
-- 스크러빙 즉시 반영, 재생 여부 유지, 100% 도착 편지·재열기·뒤로 스크럽·재출발. 키보드 Home·End·방향키 지원.
-- 키 없는 벡터 지도, 스타일 연결 실패 시 OpenFreeMap 대체, 경로 읽기 실패 안내, 숨겨진 탭 정지, DPR≤2, 모션 감소 설정.
-- `/running-messenger/` base 설정. 모든 경로 JSON·worker·JS/CSS 자산을 서브패스로 처리. MapLibre 6의 별도 ESM worker를 `?url`로 번들링.
-- MapLibre 6의 기본 내보내기 변경에 맞춰 ESM namespace import 사용. Node 22를 요구하는 전이 jsonlint 2.0.3은 Node 20 호환 2.0.2로 override.
+1. **TDS UI 전면 전환** — 바닐라 DOM/CSS(v3) → React 18 + `@toss/tds-mobile` 2.5.1 / `@toss/tds-mobile-ait` 2.5.1 / `@emotion/react` / `@toss/tds-colors` 0.1.0.
+   - TDS 컴포넌트: `BottomSheet`(편지 쓰기·도착 편지·우편함), `Button`, `TextField`, `TextArea`, `SearchField`, `SegmentedControl`, `Slider`, `Toast`.
+   - 토스 앱: `TDSMobileAITProvider`(safe area·UA 주입). 일반 웹: `TDSMobileProvider` + `colors.light.css`의 `--adaptive*` 토큰. (TDSMobileAITProvider는 일반 브라우저에서 `getSafeAreaInsets`가 브리지 상수를 읽다 console.error를 남기므로 토스 환경에서만 쓴다.)
+   - TDS 글로벌 리셋이 body 폰트를 Toss 전용 폰트로 덮으므로 `body { font-family: Pretendard … !important }` + Pretendard Variable CDN으로 맞췄다.
+   - TDS `Button display="full"`은 borderRadius 0이라 둥근 버튼이 필요한 곳은 `display="block"`을 쓴다.
+2. **실제 위치** — `src/location.js`: 앱인토스 `Device.getLocation({accuracy: Balanced})` → `navigator.geolocation` 폴백(+ 자체 9.5s 타임아웃 경쟁: 권한 창이 응답 없이 떠 있어도 폴백). 앱 진입 시 내 위치를 출발지로 자동 세팅 + `reversePlaceName`으로 동네/장소명 표시(도로명만 나오면 동 이름). 도착지는 서울역 80km 이내·서울역이 더 가까우면 경복궁, 아니면 운정중앙역(`src/places.js`). 거부 시 저장 경로(다율동→운정중앙역)로 폴백, 카드의 `내 위치로 출발하기` 칩으로 재요청.
+3. **실제 지도** — Carto Positron(라이트 기본)/Dark Matter(다크 토글) + OpenFreeMap 폴백. 레이어 색을 테마별로 재적용, 스타일 전환 시 오버레이(경로·셰브론·전령 레이어) 재구성. 장거리 경로는 zoom/pitch/전령 스케일을 자동 조정(`followProfile`), `minZoom` 5.
+4. **앱인토스** — `apps-in-toss.config.ts`(SDK 3.x, appName `running-messenger`, 권한 geolocation·clipboard write, 라이트 내비게이션 바+뒤로가기+제목, webBundleDir dist). `src/toss.js`: `Environment.initialURL`(`window.__appsInTossConstants.schemeUri`)의 `m` 파싱, `Share.createLink`(실패 시 `https://chatting-6339f.web.app/#m=...` 폴백), `Share.sendMessage`, `graniteEvent` backEvent → 시트 닫기/`Screen.close`.
+5. **v3 자산 유지** — `#m=` 페이로드 형식·`payload.js`·`journey.js`·`mailbox.js`·`characters.js`·`messenger.js` 유지. `geo.js`에 `reversePlaceName` 추가.
+6. 파일 정리: `src/main.js`, `src/icons.js`(바닐라) 삭제 → `src/main.jsx`, `src/icons.jsx`, `App.jsx`, `ComposeSheet.jsx`, `LetterSheet.jsx`, `MailboxSheet.jsx`, `places.js`, `location.js`, `toss.js`, `style.css`(전면 재작성).
 
-## 검증
+## 검증 (2026-12-25, Node 20.20.1)
+- `npm test`: 27개 통과 (journey 6 + payload + mailbox + places 3 + geo 4).
+- `npm run build:web`: vite build 성공 — dist 약 2.9MB(gzip ~800KB), tds 1.17MB·maplibre 1.01MB·three 495KB·index 182KB.
+- `npx ait build`: 성공 — `running-messenger.ait` 1.57MB (deploymentId `01a2ab25-ff11-7b31-bbc8-688fd38ce4a6`, 2026-12-25 빌드). 압축 해제 100MB 제한 여유.
+- `npm run test:e2e` (Playwright, 390×844 모바일 중심 + 데스크톱 1개): **11개 통과** —
+  모바일 주행·스크러빙·도착·다시 달리기 / 편지 쓰기→링크→실시간 수신→도착 편지→답장→우편함 / 장소 검색·지도 찍기 / 권한 거부 폴백+재요청 / 제주 좌표 자동 반영(554km·zoom 9.4) / 테마 전환 / 잘못된 링크 / 모션 줄이기 / Carto 실패→OpenFreeMap / 경로·위치 없음 오류 화면 / 데스크톱 1280×720. 콘솔 에러 0·로컬 404 0.
+- 앱인토스 환경 모의(`window.__appsInTossConstants.schemeUri = intoss://running-messenger?m=…`)로 딥링크 진입 → 편지 열림, `Share.createLink` 실패 시 웹 링크 폴백, TDSMobileAITProvider 경로 콘솔 에러 0 확인.
+- 빌드 `.ait` 내용: dist + 설정. 콘솔 업로드·토스 앱 테스트·검토 요청은 **하지 않았다** — 콘솔 로그인/등록(사업자·약관)과 토스 앱 테스트가 원희 님 몫.
 
-- `npm test`: 6개 통과. 원본 58점→60점·거리·양끝점, 등속/정지/재개, 스크러빙 범위/도착 탈출, 경로 분할 연결성, 좌우 안내·방위각 최단 회전, 잘못된 JSON 거부.
-- `npm run build`: 성공. MapLibre·Three.js·지도 worker를 분리해 dist 생성. MapLibre 청크가 Vite 기본 500kB를 넘는 비차단 경고는 남는다.
-- `npm run test:e2e`: 5개 통과. 설치된 Google Chrome에서 실제 타일과 3D 전령을 렌더링하며 데스크톱 1280×720 / 모바일 390×844, 시작·정지·재개·스크러빙·도착·편지·재시작·지도 탐색/복귀·전체 경로·키보드·모션 감소·경로 실패 검증.
-- 화면 캡처: `test-results/v2-desktop.png`, `v2-mobile.png`, `v2-overview.png`, `v2-mobile-overview.png`, `v2-letter.png`. 테스트 산출물이므로 git에서 제외.
-- 초기 렌더링 표본: 캐릭터 약 90px, y≈63.5%, 약 57 draw calls(캐릭터 레이어만). 장면·기기·시점에 따라 달라짐.
-- dev `http://localhost:5173/running-messenger/`: HTTP 200.
-- production preview 서브패스도 Chrome에서 확인. HTML·JS·CSS·경로 JSON·지도 worker 모두 HTTP 200, 페이지 오류·로컬 404 없음. test-results/v2-production-mobile.png에 캡처.
-- Carto 스타일 요청을 강제로 실패시킨 테스트에서 OpenFreeMap 지도·3D 레이어·출처 표시 확인.
-- 원본 `public/data/osrm-response.json`에 git diff 없음.
+## 환경 메모
+- Node 20.20.1 필수 (`$HOME/.nvm/versions/node/v20.20.1/bin`). Node 26.15.1은 vite build 중 heap OOM으로 죽는다.
+- 샌드박스에서 E2E를 돌릴 땐 `PW_CHROME_PATH`(Chromium 실행 파일)와 `LD_LIBRARY_PATH`(libnss3 등)가 필요했다.
+- TDS BottomSheet: 닫힘 애니메이션이 끝나야 딤이 사라진다. 닫자마자 지도를 누르는 테스트는 시트가 hidden 된 뒤 클릭해야 한다.
 
-## 검토 중 수정한 문제
-
-- MapLibre 6 ESM worker 기본 상대 URL이 Vite 의존성 사전 번들 경로에서 404가 되어 명시적 `?url` 자산으로 교체.
-- 전체 경로 보기에서 기존 추적 padding이 누적되지 않도록 `absolutePadding` 적용.
-- 카메라 easeTo 직후 오래된 moveend 이벤트가 추적을 조기에 재개하는 상황을 피하도록 복귀 구간을 시간으로 관리. 재시작 후 전령이 화면 안에 돌아오는 검증 추가.
-- 출발/도착 지점 라벨이 전령을 가리지 않도록 가까운 지점 마커를 숨김.
-
-## 후속 과제·제한
-
-1. 실제 iPhone Safari/Android에서 멀티터치·장시간 실행·메모리·저사양 성능 확인. 현재 모바일 검증은 Chrome 터치 에뮬레이션이다.
-2. 지도 타일·스타일·글리프는 네트워크와 공급자 가용성에 의존한다. 오프라인 타일 저장은 구현하지 않았다. 일부 타일 실패는 알림으로 안내한다.
-3. 공개 OSRM 프로필은 실제 보행 경로임을 보장하지 않는다. 실제 보행 안내가 필요하면 전용 프로필/경로 검수가 먼저다.
-4. 수신자·편지 편집·서버 전달·공유·저장은 이번 범위 밖이다. 현재는 기본 편지 한 통이다.
-5. 배포됨: `https://wonheejang.github.io/running-messenger/` — `main` push 시 GitHub Actions(`.github/workflows/deploy.yml`)가 자동 배포. 2026-12-25 실사이트 검증: HTTP 200, 콘솔 에러 0, 실패 요청 0.
-
-## 배포 후 보정 (2026-12-25)
-
-- `public/favicon.svg` 추가 + `index.html`에 `<link rel="icon">` — 브라우저가 `/favicon.ico`를 요청해 콘솔에 404가 하나 남던 것을 제거.
-- 도로명·건물번호·지명(`roadname*`·`housenumber`·`place_*`·`poi_*`) 라벨 글자 크기를 1.3배(최대 16px)로 올리고 색을 `#cfd9e6`·halo `#1b2028`로 조정 — 내비 가독성.
-
-## Firebase Hosting 이전 (2026-12-25)
-
-- 재활용 프로젝트: `chatting-6339f` (2019-06-04 생성). 기본 사이트 `https://chatting-6339f.web.app`는 2019-07-04 Firebase 기본 환영 페이지(3파일)뿐이던 곳. 프로젝트 안의 별도 사이트 `new-sillok.web.app`(2026-07-16 배포)은 그대로 유지.
-- `firebase.json`: `hosting.site: "chatting-6339f"`, `public: "dist"`, SPA rewrite, 정적 자산 `Cache-Control: public, max-age=3600`. `.firebaserc` default `chatting-6339f`.
-- `vite.config.js`: `base`는 기본 `"/"`, `GITHUB_ACTIONS`일 때만 `"/running-messenger/"`(또는 `VITE_BASE` 지정). 워크플로우 파일은 그대로 두고 기존 GitHub Pages URL을 유지.
-- 배포: `npm run build && firebase deploy --only hosting --project chatting-6339f` → 2026-12-25 실사이트 검증: HTTP 200, 콘솔 에러 0, 404·실패 요청 0, 지도 타일 196개·3D 전령·HUD 정상. 모바일 390×844 캡처 `downloads/rm_firebase_mobile_run.png`.
-
-## 환경
-
-`export PATH="$HOME/.nvm/versions/node/v20.20.1/bin:$PATH"` 적용 필수. Node v20.20.1 / npm 10.8.2. dev 포트 5173 고정. 테스트는 시스템 Google Chrome 설치가 필요하다.
+## 남은 일 (원희 님)
+1. 앱인토스 콘솔에서 앱 등록 — appName은 **`running-messenger`** (설정과 일치해야 함, 한 번 등록하면 변경 불가), 앱 이름 `뛰는 사신`.
+2. `running-messenger.ait` 업로드 → 토스 앱 테스트(QR) → 검토 요청 → 출시.
+3. 콘솔 입력용 메타데이터·로고·스크린샷: `store/apps-in-toss-submission.md`, `store/`.
+4. (선택) `main`에 머지하면 GitHub Pages도 v4로 배포된다(.github/workflows/deploy.yml은 그대로 `npm run build` — GitHub App 권한상 workflow 파일은 수정해 푸시하지 못했다. CI에서도 `vite build && ait build`가 그대로 돌고 `dist`를 올린다. 웹만 빌드하게 바꾸려면 `npm run build:web`으로 바꾸고 `workflows` 권한으로 푸시).
