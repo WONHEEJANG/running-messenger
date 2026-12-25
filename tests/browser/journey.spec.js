@@ -1435,3 +1435,179 @@ test("우편함 편지 삭제와 토스트 자동 닫힘", async ({ browser }) =
   expect(local404).toEqual([]);
   await context.close();
 });
+
+test("v5.1 편지 여정: 상황 템플릿·인장·예상 도착 → 공유 미리보기·안내 → 받는 사람 도착 예정 → 최근 보낸 곳", async ({
+  browser,
+}) => {
+  const context = await mobileContext(browser);
+  const page = await context.newPage();
+  const { errors, local404 } = watch(page);
+  await page.goto("./");
+  await waitPlan(page);
+  await searchDestination(page, "강남역");
+
+  // 계획 카드: 미리보기/실시간 도착 예정 안내
+  await expect(page.locator("#plan-eta")).toContainText("바로 보기");
+  await expect(page.locator("#plan-eta")).toContainText("45초");
+  await page.locator('button[data-time-mode="rt5"]').tap();
+  await expect(page.locator("#plan-eta")).toContainText("실시간 도착");
+  await expect(page.locator("#plan-eta")).toContainText("지금 보내면");
+  await expect(page.locator("#plan-eta")).toContainText("도착");
+
+  // 편지 쓰기: 한 줄 상황 템플릿 → 제목·본문 채움
+  await page.locator("#plan-compose").tap();
+  await expect(page.locator("#c-origin-name")).toBeVisible();
+  await expect(page.locator("#c-templates .template-chip")).toHaveCount(7);
+  await page.locator('button[data-template="thanks"]').tap();
+  await expect(page.locator('input[placeholder="예: 제주 가는 길에"]')).toHaveValue(
+    "항상 고마워",
+  );
+  await expect(page.locator("textarea")).toHaveValue(/말로는 잘 못 했는데/);
+  await expect(page.locator("#c-body-count")).toContainText("/ 300");
+  await page.fill('input[placeholder="예: 원희"]', "원희");
+  await page.fill('input[placeholder="예: 지영"]', "지영");
+
+  // 봉투 인장 선택 + 속도 아래 예상 도착 시각
+  await page.locator('button[data-seal="star"]').tap();
+  await expect(page.locator('button[data-seal="star"]')).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.locator(".time-detail")).toContainText("5분 뒤 도착");
+  await expect(page.locator("#c-eta")).toContainText("지금 보내면");
+  await expect(page.locator("#c-eta")).toContainText("도착해요");
+
+  // 공유 시트: 미리보기 카드·링크 만료/프라이버시 안내·한 번에 복사
+  await page.getByRole("button", { name: "공유 링크 만들기" }).tap();
+  await expect(page.locator("#c-link-url")).toBeVisible({ timeout: 20000 });
+  await expect(page.locator("#c-share-headline")).toHaveText(
+    "원희님이 지영님에게 보낸 편지가 달려갑니다",
+  );
+  await expect(page.locator("#c-share-meta")).toHaveText(
+    "서울역광장 → 강남역 · 5분 뒤 도착",
+  );
+  await expect(page.locator("#c-link-notice")).toContainText(
+    "서버가 아닌 링크 안에 담겨",
+  );
+  await expect(page.locator("#c-link-notice")).toContainText("만료 기간이 없어요");
+  await expect(page.locator("#c-link-notice")).toContainText("5분 뒤 도착해요");
+  await page.locator("#c-copy-message").tap();
+  await expect(page.locator("#c-copy-message")).toContainText("복사됐어요");
+
+  // 받는 사람 화면: 도착 예정 시간·남은 거리 안내
+  await page.locator("#c-view").tap();
+  await waitJourney(page, "shared");
+  await expect(page.locator("#recipient-eta")).toContainText("뒤 도착");
+  await expect(page.locator("#recipient-eta")).toContainText("남음");
+
+  // 도착 편지: 선택한 인장이 봉투에 찍힌다
+  await page.locator("#skip-arrival").tap();
+  await expect(page.locator("#letter-title")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("#letter-title")).toHaveText("항상 고마워");
+  await expect(page.locator("#letter-seal")).toHaveText("★");
+
+  // 답장: 인장 유지 + 보낸이/받는이 반전
+  await page.locator("#letter-reply").tap();
+  await expect(page.locator("#c-origin-name")).toBeVisible();
+  await expect(page.locator('input[placeholder="예: 원희"]')).toHaveValue("지영");
+  await expect(page.locator('input[placeholder="예: 지영"]')).toHaveValue("원희");
+  await expect(page.locator('input[placeholder="예: 제주 가는 길에"]')).toHaveValue(
+    "Re: 항상 고마워",
+  );
+  await expect(page.locator('button[data-seal="star"]')).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+
+  // 경로 정하기로 돌아오면 최근 보낸 곳에서 한 번에 다시 고른다
+  await page.goto("./");
+  await waitPlan(page);
+  await page.waitForTimeout(400);
+  const recents = page.locator("#plan-recents .recent-chip");
+  await expect(recents).toHaveCount(1);
+  await expect(recents.first()).toContainText("강남역");
+  await recents.first().tap();
+  await expect
+    .poll(async () => (await state(page))?.routeState || null, { timeout: 25000 })
+    .toBe("ready");
+  expect((await state(page)).destination).toBe("강남역");
+
+  expect(errors).toEqual([]);
+  expect(local404).toEqual([]);
+  await context.close();
+});
+
+test("v5.1 우편함: 보낸/받은 편지 탭과 다시 보내기·답장 동선", async ({ browser }) => {
+  const context = await mobileContext(browser);
+  const page = await context.newPage();
+  const { errors, local404 } = watch(page);
+  await page.goto("./");
+  await waitPlan(page);
+  await searchDestination(page, "강남역");
+
+  await page.locator("#plan-compose").tap();
+  await expect(page.locator("#c-origin-name")).toBeVisible();
+  await page.fill('input[placeholder="예: 원희"]', "원희");
+  await page.fill('input[placeholder="예: 지영"]', "지영");
+  await page.fill('input[placeholder="예: 제주 가는 길에"]', "제주 가는 길에");
+  await page.fill("textarea", "오늘 제주도에서 만나자! 바다 보고 싶어");
+  await page.locator('button[data-seal="flower"]').tap();
+  await page.locator(".time-picker").getByText("5분", { exact: true }).tap();
+  await page.getByRole("button", { name: "공유 링크 만들기" }).tap();
+  await expect(page.locator("#c-link-url")).toBeVisible({ timeout: 20000 });
+  await page.locator("#c-view").tap();
+  await waitJourney(page, "shared");
+
+  // 편지 닫고 우편함 열기 (보낸 1 · 받은 1)
+  await page.locator("#skip-arrival").tap();
+  await expect(page.locator("#letter-title")).toBeVisible({ timeout: 15000 });
+  await page.locator("#close-letter").tap();
+  await expect(page.locator("#close-letter")).toBeHidden();
+  await page.locator("#mailbox-open").tap();
+  await expect(page.locator("#mailbox-list .mailbox-item")).toHaveCount(2);
+  await expect(page.locator('[data-mailbox-filter="all"]')).toContainText(/전체\s*2/);
+  await expect(page.locator('[data-mailbox-filter="sent"]')).toContainText(
+    /보낸 편지\s*1/,
+  );
+  await expect(page.locator('[data-mailbox-filter="received"]')).toContainText(
+    /받은 편지\s*1/,
+  );
+
+  // 보낸 편지 탭 → 다시 보내기: 본문·인장 그대로 새 편지 쓰기로
+  await page.locator('[data-mailbox-filter="sent"]').tap();
+  await expect(page.locator("#mailbox-list .mailbox-item")).toHaveCount(1);
+  await expect(page.locator("#mailbox-list .mailbox-item").first()).toContainText(
+    "보냄",
+  );
+  await page.locator("#mailbox-list .mailbox-resend").first().tap();
+  await expect(page.locator("#c-origin-name")).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('input[placeholder="예: 제주 가는 길에"]')).toHaveValue(
+    "제주 가는 길에",
+  );
+  await expect(page.locator("textarea")).toHaveValue(
+    "오늘 제주도에서 만나자! 바다 보고 싶어",
+  );
+  await expect(page.locator('button[data-seal="flower"]')).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.getByRole("button", { name: "편지 쓰기 닫기" }).tap();
+  await expect(page.locator("#c-origin-name")).toBeHidden();
+
+  // 받은 편지 탭 → 답장 쓰기: 보낸이/받는이·경로 반전, 제목 Re:
+  await page.locator("#mailbox-open").tap();
+  await page.locator('[data-mailbox-filter="received"]').tap();
+  await expect(page.locator("#mailbox-list .mailbox-item")).toHaveCount(1);
+  await page.locator("#mailbox-list .mailbox-resend").first().tap();
+  await expect(page.locator("#c-origin-name")).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('input[placeholder="예: 원희"]')).toHaveValue("지영");
+  await expect(page.locator('input[placeholder="예: 지영"]')).toHaveValue("원희");
+  await expect(page.locator('input[placeholder="예: 제주 가는 길에"]')).toHaveValue(
+    "Re: 제주 가는 길에",
+  );
+  await page.getByRole("button", { name: "편지 쓰기 닫기" }).tap();
+
+  expect(errors).toEqual([]);
+  expect(local404).toEqual([]);
+  await context.close();
+});

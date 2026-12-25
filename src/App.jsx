@@ -18,6 +18,7 @@ import {
   LIMITS,
   TIME_MODES,
   DEFAULT_CHARACTER_ID,
+  DEFAULT_SEAL_ID,
   PayloadError,
   normalizePayload,
   decodePayload,
@@ -31,6 +32,8 @@ import {
 } from "./payload.js";
 import { reversePlace, fetchRoute } from "./geo.js";
 import { loadMailbox, saveMailboxEntry, removeMailboxEntry } from "./mailbox.js";
+import { loadRecentPlaces, saveRecentPlace } from "./recents.js";
+import { planEtaText, recipientEtaText } from "./eta.js";
 import { locate, locateFailureMessage } from "./location.js";
 import { getEntryScheme, subscribeTossBack, closeTossScreen } from "./toss.js";
 import {
@@ -204,6 +207,7 @@ export default function App() {
   const composeRef = useRef(null);
   const [letterOpen, setLetterOpen] = useState(false);
   const [mailbox, setMailbox] = useState([]);
+  const [recents, setRecents] = useState([]);
   const [openFreeMapCredit, setOpenFreeMapCredit] = useState(false);
   const phaseRef = useRef(phase);
   const sheetRef = useRef(sheet);
@@ -494,6 +498,18 @@ export default function App() {
     pickRef.current = next;
     setPick(next);
   }, []);
+
+  // 위치 권한이 없어 출발지가 비어 있을 때: 지금 지도 가운데를 출발지로 잡는다.
+  const ensurePlanOrigin = useCallback(async () => {
+    let p = planRef.current || INITIAL_PLAN;
+    if (p.origin) return p;
+    const center = planMapRef.current?.getCenter?.() || PLACES.home.c;
+    const coord = [Number(center[0].toFixed(6)), Number(center[1].toFixed(6))];
+    const rp = await reversePlace(coord);
+    p = patchPlan({ origin: { n: rp.n, c: coord, full: rp.full || "" } });
+    notify("지도 가운데를 출발지로 잡았어요");
+    return p;
+  }, [notify, patchPlan]);
 
   const programmaticPickMove = useCallback((coord, zoom) => {
     pickDebugRef.current.programmatic += 1;
@@ -886,12 +902,30 @@ export default function App() {
     notify("내 위치를 출발지로 정했어요");
   }, [notify, patchPlan, refreshPlanRoute]);
 
+  // v5.1 최근 보낸 곳 — 한 번 눌러 도착지로 다시 잡고 경로를 찾는다.
+  const handleRecentPick = useCallback(
+    async (place) => {
+      const dest = {
+        n: place.n,
+        c: [Number(place.c[0]), Number(place.c[1])],
+        full: place.full || "",
+      };
+      let p = await ensurePlanOrigin();
+      p = patchPlan({ dest, routeError: "" });
+      planMapRef.current?.setMarkers({ origin: p.origin, dest: p.dest });
+      planMapRef.current?.flyTo(dest.c, { zoom: 15.2 });
+      refreshPlanRoute(p);
+    },
+    [ensurePlanOrigin, patchPlan, refreshPlanRoute],
+  );
+
   /* --------------------------------- Boot --------------------------------- */
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setMailbox(loadMailbox());
+      setRecents(loadRecentPlaces());
       const encoded = extractEntryEncoded();
       let decoded = null;
       if (encoded) {
@@ -1417,6 +1451,7 @@ export default function App() {
         dest,
         character: prefill?.character ?? DEFAULT_CHARACTER_ID,
         timeMode: prefill?.timeMode ?? "preview",
+        seal: prefill?.seal ?? DEFAULT_SEAL_ID,
         activeEndpoint: null,
         search: "",
         results: [],
@@ -1463,6 +1498,7 @@ export default function App() {
       url: inAppUrl(encoded),
     });
     setMailbox(loadMailbox());
+    setRecents(saveRecentPlace(payload.d));
   }, []);
 
   const startPickFromCompose = useCallback(
@@ -1486,6 +1522,7 @@ export default function App() {
       body: draft.b,
       character: draft.ch,
       timeMode: modeFromPayload(context.payload),
+      seal: context.payload.seal || DEFAULT_SEAL_ID,
     });
   }, [openCompose]);
 
@@ -1500,6 +1537,50 @@ export default function App() {
       notify("우편함에서 삭제했어요");
     },
     [notify],
+  );
+
+  // v5.1 우편함에서 바로 다시 보내기(보낸 편지) · 답장 쓰기(받은 편지).
+  const resendFromMailbox = useCallback(
+    async (entry) => {
+      try {
+        const target = new URL(entry.url, location.href);
+        const encoded =
+          extractEncodedFromHash(target.hash) ||
+          new URLSearchParams(target.search).get("m");
+        if (!encoded) throw new Error("missing mail payload");
+        const payload = await decodePayload(encoded);
+        setSheet(null);
+        if (entry.direction === "received") {
+          const draft = reversePayload(payload, Date.now());
+          openCompose({
+            origin: draft.o,
+            dest: draft.d,
+            sender: draft.s,
+            recipient: draft.r,
+            title: draft.t,
+            body: draft.b,
+            character: draft.ch,
+            timeMode: modeFromPayload(payload),
+            seal: payload.seal || DEFAULT_SEAL_ID,
+          });
+        } else {
+          openCompose({
+            origin: payload.o,
+            dest: payload.d,
+            sender: payload.s,
+            recipient: payload.r,
+            title: payload.t,
+            body: payload.b,
+            character: payload.ch,
+            timeMode: modeFromPayload(payload),
+            seal: payload.seal || DEFAULT_SEAL_ID,
+          });
+        }
+      } catch {
+        notify("편지를 다시 불러오지 못했어요. 링크가 손상됐을 수 있어요");
+      }
+    },
+    [notify, openCompose],
   );
 
   const navigateTo = useCallback((url) => {
@@ -1758,6 +1839,18 @@ export default function App() {
               </span>
             )}
           </div>
+          {ctx.kind === "shared" && (
+            <div id="recipient-eta" className="recipient-eta" role="status">
+              <Icon name="clock" size={13} />
+              <span>
+                {recipientEtaText({
+                  state: ui.state,
+                  seconds: ui.seconds,
+                  remaining: ui.remaining,
+                })}
+              </span>
+            </div>
+          )}
           {ctx.kind === "demo" &&
             ui.state !== "arrived" &&
             !atMyLocation && (
@@ -2160,6 +2253,26 @@ export default function App() {
                   </button>
                 </div>
 
+                {!pPlan.dest && recents.length > 0 && (
+                  <section className="plan-recents" aria-label="최근 보낸 곳">
+                    <div className="section-label">최근 보낸 곳</div>
+                    <div id="plan-recents" className="plan-recent-row">
+                      {recents.slice(0, 3).map((place, index) => (
+                        <button
+                          key={`${place.n}-${place.c[0]}-${place.c[1]}`}
+                          type="button"
+                          className="chip recent-chip"
+                          data-recent-index={index}
+                          onClick={() => handleRecentPick(place)}
+                        >
+                          <Icon name="clock" size={13} />
+                          <span>{place.n}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {pPlan.routeState === "loading" && (
                   <div
                     id="plan-route-summary"
@@ -2249,6 +2362,15 @@ export default function App() {
                         ))}
                       </div>
                     </section>
+
+                    <p id="plan-eta" className="plan-eta" role="status">
+                      <Icon name="clock" size={14} />
+                      <span>
+                        {planEtaText(pPlan.timeMode, {
+                          distanceMeters: pPlan.distance,
+                        })}
+                      </span>
+                    </p>
 
                     <Button
                       id="plan-compose"
@@ -2356,6 +2478,9 @@ export default function App() {
             </span>
             <h2>편지 링크를 열 수 없어요</h2>
             <p id="link-error-message">{linkErrorText}</p>
+            <p id="link-error-hint" className="link-error-hint">
+              링크가 잘렸다면 보낸 사람에게 전체 링크를 다시 받아주세요.
+            </p>
             <Button color="primary" variant="fill" onClick={returnHome}>
               기본 화면으로 돌아가기
             </Button>
@@ -2395,6 +2520,7 @@ export default function App() {
         mailbox={mailbox}
         onClose={() => setSheet(null)}
         onDelete={deleteFromMailbox}
+        onResend={resendFromMailbox}
         onOpen={(entry) => {
           setSheet(null);
           navigateTo(entry.url);

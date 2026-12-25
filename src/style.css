@@ -223,8 +223,9 @@ a:focus:not(:focus-visible) {
 .guidance-card {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
-  left: 12px;
-  right: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
   max-width: 460px;
   background: var(--rm-surface);
   border-radius: var(--rm-card-radius);
@@ -1734,6 +1735,7 @@ a:focus:not(:focus-visible) {
   .guidance-card {
     left: 26px;
     right: auto;
+    transform: none;
     width: 430px;
     top: 26px;
   }
@@ -1806,8 +1808,9 @@ a:focus:not(:focus-visible) {
 .plan-top {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
-  left: 12px;
-  right: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -2419,4 +2422,402 @@ html[data-rm-view="pick"] #tds-mobile-portal-container > div[aria-live="polite"]
     width: 22px;
     height: 22px;
   }
+}
+
+/* ====================== v5.1 — 편지 보내기 고객 여정 폴리시 ====================== */
+
+/* 편지 쓰기 — 상황 템플릿 한 줄 칩 */
+.template-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.template-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.template-head .section-label {
+  margin-bottom: 0;
+}
+
+.template-head small {
+  font-size: 11px;
+  color: var(--rm-text-weak);
+  white-space: nowrap;
+}
+
+.template-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.template-row::-webkit-scrollbar {
+  display: none;
+}
+
+.template-chip {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--rm-bg);
+  border-color: transparent;
+  color: var(--rm-text-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.template-chip.is-selected {
+  background: var(--rm-blue-50);
+  border-color: var(--rm-blue);
+  color: var(--rm-blue-700);
+}
+
+/* 편지 쓰기 — 봉투 인장 */
+.seal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seal-option {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rm-border);
+  background: var(--rm-surface);
+  color: var(--rm-text-weak);
+  display: grid;
+  place-items: center;
+}
+
+.seal-option.is-selected {
+  border-color: var(--rm-blue);
+  background: var(--rm-blue-50);
+  color: var(--rm-blue);
+}
+
+.seal-symbol {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.seal-hint {
+  margin-left: 2px;
+  font-size: 11.5px;
+  color: var(--rm-text-weak);
+}
+
+/* 편지 쓰기 — 속도 아래 예상 도착 시각 */
+.time-eta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--rm-blue-700);
+}
+
+.time-eta svg {
+  flex-shrink: 0;
+  color: var(--rm-blue);
+}
+
+/* 공유 시트 — 미리보기 카드·안내 */
+.share-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-preview-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rm-text);
+  letter-spacing: -0.2px;
+}
+
+.share-og {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--rm-bg);
+}
+
+.share-og-image {
+  width: 76px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--rm-surface);
+}
+
+.share-og-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.share-og-copy small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--rm-text-weak);
+}
+
+.share-og-copy strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--rm-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-og-copy span {
+  font-size: 11px;
+  color: var(--rm-text-weak);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-bubble {
+  align-self: flex-end;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--rm-blue-50);
+}
+
+.share-bubble-icon {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--rm-surface);
+  color: var(--rm-blue);
+  display: grid;
+  place-items: center;
+}
+
+.share-bubble-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.share-bubble-copy strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--rm-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-bubble-copy small {
+  font-size: 10.5px;
+  color: var(--rm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-notice {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--rm-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.link-notice li {
+  position: relative;
+  padding-left: 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--rm-text-weak);
+}
+
+.link-notice li::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+}
+
+/* 받는 사람 화면 — 도착까지 남은 시간·거리 */
+.recipient-eta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--rm-blue-50);
+  color: var(--rm-blue-700);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.recipient-eta svg {
+  flex-shrink: 0;
+}
+
+/* 경로 정하기 — 최근 보낸 곳 · 예상 도착 안내 */
+.plan-recents {
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-recents .section-label {
+  margin-bottom: 4px;
+}
+
+.plan-recent-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.plan-recent-row::-webkit-scrollbar {
+  display: none;
+}
+
+.recent-chip {
+  flex: 0 0 auto;
+  gap: 5px;
+  background: var(--rm-bg);
+  border-color: transparent;
+  color: var(--rm-text-strong);
+  font-size: 12.5px;
+}
+
+.recent-chip svg {
+  color: var(--rm-text-weak);
+}
+
+.plan-eta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--rm-blue-700);
+}
+
+.plan-eta svg {
+  flex-shrink: 0;
+  color: var(--rm-blue);
+}
+
+/* 우편함 — 보낸/받은 구분 탭 · 다시 보내기 */
+.mailbox-filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.mailbox-filter {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 12px;
+  background: var(--rm-bg);
+  color: var(--rm-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mailbox-filter.is-selected {
+  background: var(--rm-blue-50);
+  color: var(--rm-blue-700);
+  box-shadow: inset 0 0 0 1.5px var(--rm-blue);
+}
+
+.mailbox-filter-count {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.mailbox-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mailbox-resend {
+  width: 44px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--rm-blue-50);
+  color: var(--rm-blue-700);
+}
+
+.mailbox-resend:active {
+  background: var(--rm-blue-100);
+}
+
+.letter-sign {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--rm-text-weak);
+}
+
+.letter-sign-seal {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff1f1;
+  color: #e76a6a;
+  border: 1.5px solid #ffb3b3;
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* 잘못된 링크 안내 보조 문구 */
+.link-error-hint {
+  margin: -4px 0 6px !important;
+  font-size: 12px !important;
+  color: var(--rm-text-weak) !important;
 }

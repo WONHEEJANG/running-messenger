@@ -14,12 +14,18 @@ import {
   normalizePayload,
   makeShareLink,
   durationForMode,
+  formatDuration,
+  DEFAULT_SEAL_ID,
+  SEALS,
 } from "./payload.js";
 import { searchPlaces, reversePlace, fetchRoute } from "./geo.js";
 import { locate, locateFailureMessage } from "./location.js";
 import { isTossEnv, createTossShareLink, sendTossShare } from "./toss.js";
 import { haversineMeters } from "./journey.js";
 import { PRESET_LIST } from "./places.js";
+import { LETTER_TEMPLATES } from "./templates.js";
+import { composeEtaText } from "./eta.js";
+import { shareHeadline, shareMetaText, shareMessage } from "./share.js";
 import { CHARACTER_LIST, avatarSvg, createCharacterPreview } from "./characters.js";
 import Icon from "./icons.jsx";
 
@@ -64,8 +70,13 @@ export default function ComposeSheet({
   const searchCtrlRef = useRef(null);
   const searchSeqRef = useRef(0);
   const [copied, setCopied] = useState(false);
+  const [messageCopied, setMessageCopied] = useState(false);
 
   const editing = compose?.step === "edit";
+  const composeDistance =
+    compose?.origin && compose?.dest
+      ? haversineMeters(compose.origin.c, compose.dest.c) * 1.28
+      : 0;
   const characterId = compose?.character;
   const activeEndpoint = compose?.activeEndpoint;
   const step = compose?.step;
@@ -92,6 +103,25 @@ export default function ComposeSheet({
     const el = document.getElementById("compose-error");
     el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }, [open, compose?.error]);
+
+  // 편지 쓰기 ↔ 공유 단계가 바뀌면 시트 스크롤을 맨 위로 되돌린다.
+  useEffect(() => {
+    if (!open) return;
+    let node = document.getElementById(
+      compose?.step === "link" ? "compose-link" : "compose-title",
+    );
+    while (node) {
+      const cs = getComputedStyle(node);
+      if (
+        (cs.overflowY === "auto" || cs.overflowY === "scroll") &&
+        node.scrollHeight > node.clientHeight
+      ) {
+        node.scrollTop = 0;
+        break;
+      }
+      node = node.parentElement;
+    }
+  }, [open, compose?.step, compose?.link?.encoded]);
 
   // 장소 검색 결과가 나오면 목록이 바로 보이게 스크롤한다.
   useEffect(() => {
@@ -244,7 +274,7 @@ export default function ComposeSheet({
     if (!compose.origin || !compose.dest)
       return "출발지와 도착지를 모두 정해주세요.";
     if (haversineMeters(compose.origin.c, compose.dest.c) < 20)
-      return "출발지와 도착지가 너무 가까워요.";
+      return "출발지와 도착지가 너무 가까워요. 20m 넘게 떨어진 곳으로 골라주세요.";
     if (!sender) return "보내는 사람 이름을 적어주세요.";
     if (!recipient) return "받는 사람 이름을 적어주세요.";
     if (sender.length > LIMITS.name || recipient.length > LIMITS.name)
@@ -252,7 +282,8 @@ export default function ComposeSheet({
     if (!title) return "편지 제목을 적어주세요.";
     if (title.length > LIMITS.title)
       return `제목은 ${LIMITS.title}자까지 적을 수 있어요.`;
-    if (!body) return "편지 본문을 적어주세요.";
+    if (!body)
+      return "편지 본문이 비어 있어요. 한 줄이라도 마음을 적어주세요.";
     if (body.length > LIMITS.body)
       return `본문은 ${LIMITS.body}자까지 적을 수 있어요.`;
     return "";
@@ -290,6 +321,7 @@ export default function ComposeSheet({
         t: compose.title.trim(),
         b: compose.body.trim(),
         ch: compose.character,
+        seal: compose.seal || DEFAULT_SEAL_ID,
         md: mode === "preview" ? "preview" : "realtime",
         st: Date.now(),
         du: duration,
@@ -324,29 +356,34 @@ export default function ComposeSheet({
     }
   };
 
-  const copyLink = async () => {
-    const url = compose.link?.url;
-    if (!url) return false;
-    let ok = false;
+  const copyText = async (text) => {
+    if (!text) return false;
     try {
-      await navigator.clipboard.writeText(url);
-      ok = true;
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch {
       try {
         const area = document.createElement("textarea");
-        area.value = url;
+        area.value = text;
         area.setAttribute("readonly", "");
         area.style.position = "fixed";
         area.style.opacity = "0";
         document.body.appendChild(area);
         area.select();
-        area.setSelectionRange(0, url.length);
-        ok = document.execCommand("copy");
+        area.setSelectionRange(0, text.length);
+        const ok = document.execCommand("copy");
         area.remove();
+        return ok;
       } catch {
-        ok = false;
+        return false;
       }
     }
+  };
+
+  const copyLink = async () => {
+    const url = compose.link?.url;
+    if (!url) return false;
+    const ok = await copyText(url);
     if (ok) {
       notify("링크를 복사했어요");
       setCopied(true);
@@ -357,12 +394,31 @@ export default function ComposeSheet({
     return ok;
   };
 
+  const copyShareMessage = async () => {
+    const link = compose.link;
+    if (!link) return false;
+    const ok = await copyText(shareMessage(link.payload, link.url));
+    if (ok) {
+      notify("메시지와 링크를 함께 복사했어요");
+      setMessageCopied(true);
+      setTimeout(() => setMessageCopied(false), 1800);
+    } else {
+      notify("링크를 길게 눌러 직접 복사해주세요");
+    }
+    return ok;
+  };
+
+  const applyTemplate = (template) => {
+    updateCompose({ title: template.title, body: template.body, error: "" });
+    notify(`'${template.label}' 템플릿을 넣었어요. 마음대로 고쳐 써도 돼요`);
+  };
+
   const shareLink = async () => {
     const link = compose.link;
     if (!link) return;
-    const text = `${link.payload.s}님이 ${link.payload.r}님에게 보낸 편지가 달려갑니다`;
+    const text = shareHeadline(link.payload);
     if (isTossEnv()) {
-      const sent = await sendTossShare(`${text}\n${link.url}`);
+      const sent = await sendTossShare(shareMessage(link.payload, link.url));
       if (sent) return;
     }
     if (typeof navigator.share === "function") {
@@ -398,7 +454,7 @@ export default function ComposeSheet({
         <div className="sheet-head">
           <BottomSheet.Header>
             <span id="compose-title">
-              {editing ? "편지 쓰기" : "공유 링크가 준비됐어요"}
+              {editing ? "편지 쓰기" : "편지가 출발할 준비가 됐어요"}
             </span>
           </BottomSheet.Header>
           <button
@@ -610,6 +666,26 @@ export default function ComposeSheet({
               </div>
             </section>
 
+            <section className="template-picker" aria-label="편지 상황 템플릿">
+              <div className="template-head">
+                <span className="section-label">상황으로 시작하기</span>
+                <small>누르면 제목과 본문이 채워져요</small>
+              </div>
+              <div id="c-templates" className="template-row">
+                {LETTER_TEMPLATES.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    className={`chip template-chip${compose.title === template.title && compose.body === template.body ? " is-selected" : ""}`}
+                    data-template={template.id}
+                    onClick={() => applyTemplate(template)}
+                  >
+                    {template.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
             <TextField
               variant="box"
               label="편지 제목"
@@ -639,6 +715,32 @@ export default function ComposeSheet({
                 {compose.body.length} / {LIMITS.body}
               </span>
             </div>
+
+            <section className="seal-picker" aria-label="봉투 인장 선택">
+              <div className="section-label">봉투 인장</div>
+              <div
+                id="c-seals"
+                className="seal-row"
+                role="radiogroup"
+                aria-label="봉투 인장"
+              >
+                {SEALS.map((seal) => (
+                  <button
+                    key={seal.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={(compose.seal || DEFAULT_SEAL_ID) === seal.id}
+                    aria-label={seal.label}
+                    className={`seal-option${(compose.seal || DEFAULT_SEAL_ID) === seal.id ? " is-selected" : ""}`}
+                    data-seal={seal.id}
+                    onClick={() => updateCompose({ seal: seal.id })}
+                  >
+                    <span className="seal-symbol">{seal.symbol}</span>
+                  </button>
+                ))}
+                <span className="seal-hint">도착한 편지 봉투에 찍혀요</span>
+              </div>
+            </section>
 
             <section className="character-picker" aria-label="전령 캐릭터 선택">
               <div className="section-label">전령 캐릭터</div>
@@ -702,6 +804,10 @@ export default function ComposeSheet({
                 ))}
               </SegmentedControl>
               <p className="time-detail">{timeDetail(compose.timeMode)}</p>
+              <p id="c-eta" className="time-eta">
+                <Icon name="clock" size={13} />
+                <span>{composeEtaText(compose.timeMode, { distanceMeters: composeDistance })}</span>
+              </p>
             </section>
 
             {compose.error && (
@@ -712,7 +818,7 @@ export default function ComposeSheet({
           </>
         ) : (
           <div id="compose-link" className="compose-link">
-            <p className="sheet-sub">받는 사람에게 이 링크를 보내주세요</p>
+            <p className="sheet-sub">이 링크를 받는 사람에게 보내주세요</p>
             <div className="link-success">
               <span className="link-success-icon">
                 <Icon name="check" size={20} strokeWidth={2.4} />
@@ -722,6 +828,45 @@ export default function ComposeSheet({
                 <small>링크를 누르면 전령이 달려갑니다</small>
               </div>
             </div>
+
+            {link && (
+              <div
+                id="c-share-preview"
+                className="share-preview"
+                aria-label="받는 사람에게 보일 미리보기"
+              >
+                <div className="share-preview-label">받는 사람에게 이렇게 보여요</div>
+                <div className="share-og">
+                  <img
+                    className="share-og-image"
+                    src={`${import.meta.env.BASE_URL}og-image.png`}
+                    alt=""
+                  />
+                  <div className="share-og-copy">
+                    <small>뛰는 사신</small>
+                    <strong id="c-share-headline">
+                      {shareHeadline(link.payload)}
+                    </strong>
+                    <span id="c-share-meta">
+                      {shareMetaText(link.payload)}
+                    </span>
+                  </div>
+                </div>
+                <div className="share-bubble">
+                  <span className="share-bubble-icon" aria-hidden="true">
+                    <Icon name="mail" size={16} />
+                  </span>
+                  <span className="share-bubble-copy">
+                    <strong>{link.payload.t}</strong>
+                    <small>
+                      {link.payload.s} → {link.payload.r} ·{" "}
+                      {shareMetaText(link.payload)}
+                    </small>
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="link-box">
               <input
                 id="c-link-url"
@@ -738,6 +883,22 @@ export default function ComposeSheet({
             <p id="c-link-summary" className="link-summary">
               {linkSummary}
             </p>
+
+            <Button
+              id="c-copy-message"
+              type="button"
+              size="medium"
+              color="primary"
+              variant="weak"
+              display="block"
+              onClick={copyShareMessage}
+            >
+              <span className="btn-with-icon">
+                <Icon name="copy" size={16} />
+                {messageCopied ? "복사됐어요!" : "메시지와 링크 함께 복사"}
+              </span>
+            </Button>
+
             <div className="link-actions">
               <Button
                 id="c-view"
@@ -750,7 +911,7 @@ export default function ComposeSheet({
               >
                 <span className="btn-with-icon">
                   <Icon name="send" size={16} />
-                  직접 보기
+                  내 화면에서 미리 보기
                 </span>
               </Button>
               <Button
@@ -768,6 +929,24 @@ export default function ComposeSheet({
                 </span>
               </Button>
             </div>
+
+            {link && (
+              <ul id="c-link-notice" className="link-notice">
+                <li>
+                  편지 내용은 서버가 아닌 링크 안에 담겨 있어요. 링크를
+                  받은 사람만 열 수 있어요.
+                </li>
+                <li>
+                  {link.payload.md === "realtime"
+                    ? `지금부터 ${formatDuration(link.payload.du)} 뒤 도착해요. 링크를 늦게 열어도 흐른 시간만큼 달려 있거나 이미 도착해 있어요.`
+                    : "미리보기 모드는 링크를 열면 45초 동안 전령이 달려서 도착해요."}
+                </li>
+                <li>
+                  링크에는 만료 기간이 없어요. 민감한 내용은 보내기 전에 한 번
+                  더 확인해 주세요.
+                </li>
+              </ul>
+            )}
           </div>
         )}
       </div>

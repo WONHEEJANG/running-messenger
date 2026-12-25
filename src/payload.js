@@ -4,6 +4,17 @@ export const PAYLOAD_VERSION = 3;
 export const HASH_PREFIX = "#m=";
 export const CHARACTER_IDS = ["santa", "sasin", "rabbit"];
 export const DEFAULT_CHARACTER_ID = "santa";
+// v5.1 — 도착한 편지 봉투에 찍히는 인장. 모르는 값은 기본 하트로 돌린다.
+export const SEALS = [
+  { id: "heart", symbol: "♥", label: "하트" },
+  { id: "flower", symbol: "✿", label: "꽃" },
+  { id: "star", symbol: "★", label: "별" },
+];
+export const SEAL_IDS = SEALS.map((item) => item.id);
+export const DEFAULT_SEAL_ID = "heart";
+export function sealSymbol(id) {
+  return (SEALS.find((item) => item.id === id) || SEALS[0]).symbol;
+}
 export const LIMITS = {
   name: 20,
   title: 40,
@@ -69,6 +80,7 @@ export function normalizePayload(input) {
   if (b.length > LIMITS.body)
     throw new PayloadError(`본문은 ${LIMITS.body}자까지 적을 수 있어요.`);
   const ch = CHARACTER_IDS.includes(input.ch) ? input.ch : DEFAULT_CHARACTER_ID;
+  const seal = SEAL_IDS.includes(input.seal) ? input.seal : DEFAULT_SEAL_ID;
   const md = input.md === "realtime" ? "realtime" : "preview";
   let du = Number(input.du);
   if (md === "realtime") {
@@ -89,6 +101,7 @@ export function normalizePayload(input) {
     t,
     b,
     ch,
+    seal,
     md,
     st,
     du: Math.round(du),
@@ -169,6 +182,7 @@ export function reversePayload(payload, now = Date.now()) {
     t: title,
     b: "",
     ch: CHARACTER_IDS.includes(payload.ch) ? payload.ch : DEFAULT_CHARACTER_ID,
+    seal: SEAL_IDS.includes(payload.seal) ? payload.seal : DEFAULT_SEAL_ID,
     md: payload.md === "realtime" ? "realtime" : "preview",
     st: now,
     du: Number(payload.du) || LIMITS.previewSeconds,

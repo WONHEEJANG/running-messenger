@@ -1,5 +1,5 @@
 import { BottomSheet, Button } from "@toss/tds-mobile";
-import { LIMITS, formatDuration } from "./payload.js";
+import { LIMITS, formatDuration, sealSymbol } from "./payload.js";
 import { distanceText } from "./journey.js";
 import Icon from "./icons.jsx";
 
@@ -46,7 +46,9 @@ export default function LetterSheet({
           <div className="envelope-letter" />
           <div className="envelope-flap" />
           <div className="envelope-front" />
-          <div className="envelope-seal">♥</div>
+          <div className="envelope-seal" id="letter-seal">
+            {sealSymbol(p.seal)}
+          </div>
         </div>
         <p className="letter-kicker" id="letter-kicker">
           {p.d.n}에 마음이 도착했어요
@@ -79,6 +81,9 @@ export default function LetterSheet({
         </dl>
         <p className="letter-sign" id="letter-sign">
           {shared ? `— ${p.s} 드림` : `${p.o.n}에서, 마음을 담아`}
+          <span className="letter-sign-seal" aria-hidden="true">
+            {sealSymbol(p.seal)}
+          </span>
         </p>
         <div className="letter-actions">
           <Button

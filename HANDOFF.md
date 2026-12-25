@@ -75,3 +75,24 @@
    - Playwright E2E **18개 통과** (2.2분, Nominatim 스텁 + 실 OSRM/CARTO): 진입·검색→경로→편지→수신 화면 / 핀 드래그·탭·스왑·확정 / 피커 검색 / 예시 경로 주행·다시 고르기 / 편지 쓰기→링크→도착 편지→답장→우편함 / 편지 쓰기 속 핀 / 권한 거부 / 제주 장거리 / 테마 전환 / 잘못된 링크 / 모션 줄이기 / Carto 실패 폴백 / 375×667 / 다크 HUD 대비 / 데스크톱 1280 / 검증 오류·속도 균등 / 우편함 삭제·토스트.
    - 콘솔 에러·로컬 404 0건.
    - 증적: `downloads/rm_v5_map_picker.png`, `downloads/rm_v5_search_route.png`, `downloads/rm_v5_ait_test_qr.png`.
+
+## v5.1 — 편지 보내기 고객 여정 기획 + UX 폴리시 (2026-12-25)
+
+지시: **"뛰는 사신 편지보내는 고객 여정 기획까지 편리하게 실서비스수준으로"**
+
+1. **고객 여정 기획서** `docs/customer-journey.md` (+ `/workspace/downloads/rm_customer_journey.md` 사본) — S0 첫 진입 → S1 출발·도착지 → S2 편지 작성 → S3 전령·속도 → S4 공유 → S5 수신자 → S6 우편함. 단계별 마찰·이탈, 에러/엣지 표, 토스 미니앱 정책·심사 체크리스트, KPI 가설, 백로그, 화면 ID 인벤토리.
+2. **코드(v5.1) — 체감 마찰부터**
+   - **상황 템플릿 한 줄 칩 7종**(`src/templates.js`, `#c-templates`): 생일·고마워·보고 싶어·응원해·축하해·미안해·오늘 하루 → 1탭으로 제목·본문 채움 + 토스트.
+   - **봉투 인장**(`payload.seal`, `#c-seals` ♥·✿·★): 도착 편지 봉투(`#letter-seal`)에 선택 인장 표시. 모르는 값·구버전 링크는 `heart` 폴백(v3 웹 호환).
+   - **예상 도착 시각**(`src/eta.js`): 계획 카드 `#plan-eta`("바로 보기 · 링크를 열면 45초 동안 달려요" / "실시간 도착 · 지금 보내면 오후 11:55 도착" / "실제 달리기 30분 · …"), 편지 쓰기 `#c-eta`.
+   - **공유 시트 업그레이드**(`src/share.js`, `ComposeSheet`): 받는 사람 미리보기 카드 `#c-share-preview`(OG 썸네일·헤드라인·메타·말풍선), `#c-copy-message` "메시지와 링크 함께 복사", `#c-link-notice` 3줄(서버 미저장·모드별 도착 안내·만료 없음/주의), 단계 전환 시 시트 스크롤 리셋.
+   - **수신자 도착 안내**: `#recipient-eta` 배지("4분 57초 뒤 도착 · 27.1km 남음" / 도착 시 "편지가 지금 도착했어요").
+   - **최근 보낸 곳**(`src/recents.js`, `#plan-recents`): 발송 시 도착지 저장(최대 5곳, localStorage `running-messenger:recents:v1`), 도착지 미정일 때 최근 3곳 1탭 재선택.
+   - **우편함**(`MailboxSheet`): 전체/보낸 편지/받은 편지 탭 + 건수, 행마다 `다시`(보낸 편지 payload 복원 → 새 편지 쓰기 프리필) / `답장`(reversePayload) + 삭제.
+   - **오류 카피**: 본문 `"편지 본문이 비어 있어요. 한 줄이라도 마음을 적어주세요."`, 거리 `"…20m 넘게 떨어진 곳으로 골라주세요."`, 잘못된 링크 `#link-error-hint` "링크가 잘렸다면 보낸 사람에게 전체 링크를 다시 받아주세요."
+3. **검증 (2026-12-25, Node 20.20.1)**
+   - 단위 테스트 **38개 통과** (`tests/v51.test.js` 5개 추가: 템플릿·최근·ETA·공유 문구·인장).
+   - Playwright E2E **20개 통과** (v5.1 여정·우편함 2개 추가). 콘솔 에러·로컬 404 0건.
+   - `npm run build` = `vite build && ait build` 성공. 새 `.ait`는 `downloads/running-messenger.ait` 사본 + 콘솔 버전 등록.
+4. **스토어 자산**: `store/screenshots/01_map.png` · `02_pick.png` · `03_compose.png` · `04_letter.png`(636×1048), 모음 시트 `downloads/rm_v5_store_grid.png`. `store/apps-in-toss-submission.md` v5.1 문구 갱신, `store/privacy-policy.md` 초안 추가.
+5. **콘솔**: `검토 요청하기`는 누르지 않는다. 앱 정보(스크린샷·문구)는 최신 콘솔 안내상 검토 요청 이후에만 편집 가능 — 버전 등록(`버전 등록하기`)만 임시저장한다.
