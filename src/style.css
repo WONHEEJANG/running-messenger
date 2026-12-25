@@ -101,6 +101,12 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
+/* 탭(포인터)으로 누른 뒤 남는 브라우저 기본 포커스 링을 없앤다 — 키보드 탐색에는 위 링으로 표시. */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .icon-button {
   width: 40px;
   height: 40px;

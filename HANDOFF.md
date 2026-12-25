@@ -18,7 +18,7 @@
 ## 검증 (2026-12-25, Node 20.20.1)
 - `npm test`: 27개 통과 (journey 6 + payload + mailbox + places 3 + geo 4).
 - `npm run build:web`: vite build 성공 — dist 약 2.9MB(gzip ~800KB), tds 1.17MB·maplibre 1.01MB·three 495KB·index 182KB.
-- `npx ait build`: 성공 — `running-messenger.ait` 1.57MB (deploymentId `01a2ab25-ff11-7b31-bbc8-688fd38ce4a6`, 2026-12-25 빌드). 압축 해제 100MB 제한 여유.
+- `npx ait build`: 성공 — `running-messenger.ait` 1.49MB(1,491,054 B, deploymentId `01a2ab46-13a5-7fe4-b869-febfff792ea7`, 2026-12-25 빌드). 압축 해제 100MB 제한 여유.
 - `npm run test:e2e` (Playwright, 390×844 모바일 중심 + 데스크톱 1개): **11개 통과** —
   모바일 주행·스크러빙·도착·다시 달리기 / 편지 쓰기→링크→실시간 수신→도착 편지→답장→우편함 / 장소 검색·지도 찍기 / 권한 거부 폴백+재요청 / 제주 좌표 자동 반영(554km·zoom 9.4) / 테마 전환 / 잘못된 링크 / 모션 줄이기 / Carto 실패→OpenFreeMap / 경로·위치 없음 오류 화면 / 데스크톱 1280×720. 콘솔 에러 0·로컬 404 0.
 - 앱인토스 환경 모의(`window.__appsInTossConstants.schemeUri = intoss://running-messenger?m=…`)로 딥링크 진입 → 편지 열림, `Share.createLink` 실패 시 웹 링크 폴백, TDSMobileAITProvider 경로 콘솔 에러 0 확인.
