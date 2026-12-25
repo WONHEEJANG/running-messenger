@@ -49,9 +49,13 @@ npm run test:e2e   # Playwright (모바일 390×844 중심)
 CI/샌드박스에서 시스템 Chrome이 없으면 `PW_CHROME_PATH=<Chromium 실행 파일>`로 실행 파일을 지정할 수 있습니다.
 
 ## 라이브·배포
-- 웹: https://chatting-6339f.web.app (Firebase Hosting, 프로젝트 `chatting-6339f`)
-- GitHub Pages 백업: https://wonheejang.github.io/running-messenger/ (`main` push 시 `.github/workflows/deploy.yml`이 `npm run build`→dist 배포)
-- Firebase 배포: `npm run build:web && firebase deploy --only hosting --project chatting-6339f`
+
+- **웹 라이브(공개) = v3 (`main`)** https://chatting-6339f.web.app — Firebase Hosting 사이트 `chatting-6339f`(프로젝트 `chatting-6339f`의 사이트 중 하나. `new-sillok` 사이트는 다른 앱이므로 건드리지 않는다).
+- **v4(TDS) 배포는 `.ait`(앱인토스) 전용**: `@toss/tds-mobile`은 토스 앱 WebView·localhost 밖의 도메인에서 실행하면 런타임 가드로
+  `@toss/tds-mobile은 앱인토스 개발에만 사용할 수 있어요.` 오류를 내고 멈춘다(2026-12-25 Firebase에 v4를 올렸다가 확인 후 v3로 롤백).
+  일반 브라우저에서 v4를 보려면 `npm run dev`(127.0.0.1:5173)·`npm run preview`(127.0.0.1:4173) 로컬에서만.
+- 편지 링크(`#m=…`)는 v3·v4 페이로드 형식이 같아 v4에서 만든 링크도 v3 웹에서 그대로 열린다 → 앱인토스 공유 실패 시 웹 폴백 링크로 사용.
+- GitHub Pages: https://wonheejang.github.io/running-messenger/ (`main` push 시 `.github/workflows/deploy.yml` 배포, v3)
 
 ## 구조
 

@@ -28,9 +28,13 @@
 - Node 20.20.1 필수 (`$HOME/.nvm/versions/node/v20.20.1/bin`). Node 26.15.1은 vite build 중 heap OOM으로 죽는다.
 - 샌드박스에서 E2E를 돌릴 땐 `PW_CHROME_PATH`(Chromium 실행 파일)와 `LD_LIBRARY_PATH`(libnss3 등)가 필요했다.
 - TDS BottomSheet: 닫힘 애니메이션이 끝나야 딤이 사라진다. 닫자마자 지도를 누르는 테스트는 시트가 hidden 된 뒤 클릭해야 한다.
+- **TDS 도메인 가드**: `@toss/tds-mobile` 번들에 난독화된 런타임 가드가 있어 localhost가 아닌 일반 도메인에서 실행하면
+  `Error: @toss/tds-mobile은 앱인토스 개발에만 사용할 수 있어요.`로 앱이 즉시 중단된다. → v4(TDS)는 `.ait`(토스 앱 WebView) 전용.
+  2026-12-25 Firebase `chatting-6339f` 사이트에 v4를 배포했다가 이 오류를 확인하고 v3(main 빌드)로 롤백(deploy)했다. 현재 웹 라이브는 v3.
+  v3·v4 페이로드 형식은 같아서 v4에서 만든 `#m=` 링크가 v3 웹에서 그대로 열리는 것을 확인했다(공유 실패 시 웹 폴백용).
 
 ## 남은 일 (원희 님)
 1. 앱인토스 콘솔에서 앱 등록 — appName은 **`running-messenger`** (설정과 일치해야 함, 한 번 등록하면 변경 불가), 앱 이름 `뛰는 사신`.
 2. `running-messenger.ait` 업로드 → 토스 앱 테스트(QR) → 검토 요청 → 출시.
 3. 콘솔 입력용 메타데이터·로고·스크린샷: `store/apps-in-toss-submission.md`, `store/`.
-4. (선택) `main`에 머지하면 GitHub Pages도 v4로 배포된다(.github/workflows/deploy.yml은 그대로 `npm run build` — GitHub App 권한상 workflow 파일은 수정해 푸시하지 못했다. CI에서도 `vite build && ait build`가 그대로 돌고 `dist`를 올린다. 웹만 빌드하게 바꾸려면 `npm run build:web`으로 바꾸고 `workflows` 권한으로 푸시).
+4. **`main`에 머지하지 말 것**: `main`은 v3 웹(chatting-6339f.web.app·GitHub Pages)이라 TDS 가드가 없는 v3가 라이브다. v4 branch(`feat/apps-in-toss-tds`)는 `.ait` 빌드용으로 둔다. (머지하면 GitHub Pages도 v4가 되어 TDS 가드로 깨진다.)

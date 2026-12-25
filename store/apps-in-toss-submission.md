@@ -54,7 +54,7 @@
 
 - 앱 스킴: `intoss://running-messenger`
 - 편지 링크: `intoss://running-messenger?m=<deflate+base64url>` (앱인토스 `Share.createLink`)
-- 웹 폴백 링크: `https://chatting-6339f.web.app/#m=<deflate+base64url>` (앱인토스 밖·공유 실패 시)
+- 웹 폴백 링크: `https://chatting-6339f.web.app/#m=<deflate+base64url>` (앱인토스 밖·공유 실패 시 — 현재 이 웹은 v3이며, 페이로드 형식이 같아 v4에서 만든 링크도 그대로 열림)
 - 앱 진입 시 `Environment.initialURL`의 `m` 파라미터로 편지를 엽니다.
 
 ## 6. 콘솔 입력 순서 메모
