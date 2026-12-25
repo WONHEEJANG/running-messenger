@@ -5,6 +5,7 @@ import {
   MAILBOX_LIMIT,
   loadMailbox,
   saveMailboxEntry,
+  removeMailboxEntry,
   clearMailbox,
 } from "../src/mailbox.js";
 
@@ -71,4 +72,19 @@ test("mailbox ignores invalid entries and corrupted storage", () => {
   assert.equal(list[0].id, "sent-1");
   clearMailbox(storage);
   assert.deepEqual(loadMailbox(storage), []);
+});
+
+test("mailbox removes a single letter and keeps the rest", () => {
+  const storage = memoryStorage();
+  saveMailboxEntry(entry(1), storage);
+  saveMailboxEntry(entry(2), storage);
+  saveMailboxEntry(entry(3), storage);
+  const next = removeMailboxEntry("sent-2", storage);
+  assert.deepEqual(next.map((item) => item.id), ["sent-3", "sent-1"]);
+  assert.deepEqual(
+    loadMailbox(storage).map((item) => item.id),
+    ["sent-3", "sent-1"],
+  );
+  // 없는 id를 지우면 목록은 그대로다.
+  assert.equal(removeMailboxEntry("nope", storage).length, 2);
 });

@@ -11,6 +11,7 @@ import {
   Journey,
   makeRoute,
   distanceText,
+  haversineMeters,
 } from "./journey.js";
 import {
   LIMITS,
@@ -27,7 +28,7 @@ import {
   extractEncodedFromHash,
 } from "./payload.js";
 import { reversePlace, fetchRoute } from "./geo.js";
-import { loadMailbox, saveMailboxEntry } from "./mailbox.js";
+import { loadMailbox, saveMailboxEntry, removeMailboxEntry } from "./mailbox.js";
 import { locate, locateFailureMessage } from "./location.js";
 import { getEntryScheme, subscribeTossBack, closeTossScreen } from "./toss.js";
 import {
@@ -140,8 +141,14 @@ function secondsLabel(seconds) {
     return (
       <>
         {m}
-        <small>분</small> {s}
-        <small>초</small>
+        <small>분</small>
+        {s > 0 && (
+          <>
+            {" "}
+            {s}
+            <small>초</small>
+          </>
+        )}
       </>
     );
   }
@@ -161,7 +168,7 @@ export default function App() {
   const ctxRef = useRef(null);
   const [ui, setUi] = useState(INITIAL_UI);
   const [routeDistance, setRouteDistance] = useState(0);
-  const [toast, setToast] = useState({ open: false, text: "" });
+  const [toast, setToast] = useState({ open: false, text: "", key: 0 });
   const [theme, setTheme] = useState("light");
   const themeRef = useRef("light");
   const [mapMode, setMapMode] = useState("following");
@@ -219,8 +226,18 @@ export default function App() {
 
   const notify = useCallback((text) => {
     if (!text) return;
-    setToast({ open: true, text });
+    setToast({ open: true, text, key: Date.now() });
   }, []);
+  const closeToast = useCallback(() => {
+    setToast((current) => (current.open ? { ...current, open: false } : current));
+  }, []);
+  // TDS Toast는 onClose가 바뀌면 닫힘 타이머가 다시 시작된다(주행 중 100ms 리렌더로
+  // 타이머가 계속 리셋되는 것을 막기 위해) 여기서도 한 번 더 확실히 닫아 준다.
+  useEffect(() => {
+    if (!toast.open) return undefined;
+    const timer = setTimeout(closeToast, 2600);
+    return () => clearTimeout(timer);
+  }, [toast.open, toast.text, toast.key, closeToast]);
 
   const patchContext = useCallback((patch) => {
     const current = ctxRef.current;
@@ -910,6 +927,14 @@ export default function App() {
     setSheet("mailbox");
   }, []);
 
+  const deleteFromMailbox = useCallback(
+    (id) => {
+      setMailbox(removeMailboxEntry(id));
+      notify("우편함에서 삭제했어요");
+    },
+    [notify],
+  );
+
   const navigateTo = useCallback((url) => {
     if (!url) return;
     if (navigatingRef.current) return;
@@ -949,9 +974,18 @@ export default function App() {
     ? live
       ? `실시간 · ${formatDuration(p.du)}`
       : ctx.kind === "shared"
-        ? `${formatDuration(p.du)} 미리보기`
+        ? ctx.replaying
+          ? `다시 보기 · ${formatDuration(Math.min(p.du, 60))}`
+          : `${formatDuration(p.du)} 미리보기`
         : "45초 미리보기"
     : "";
+  const atMyLocation = Boolean(
+    ctx &&
+      ctx.kind === "demo" &&
+      loc.state === "ok" &&
+      loc.place &&
+      haversineMeters(ctx.payload.o.c, loc.place.c) < 30,
+  );
 
   return (
     <div
@@ -1008,9 +1042,11 @@ export default function App() {
               </div>
               <div className="direction-copy">
                 <h1 id="direction">{ui.direction.label}</h1>
-                <div id="turn-distance">
-                  {distanceText(ui.direction.distance)}
-                </div>
+                {ui.state !== "arrived" && (
+                  <div id="turn-distance">
+                    {distanceText(ui.direction.distance)}
+                  </div>
+                )}
               </div>
               <span id="run-status" className="run-status">
                 <i />
@@ -1029,28 +1065,30 @@ export default function App() {
               >
                 대체 경로
               </span>
-              <span className="delivery-id" id="delivery-id">
-                {ctx.kind === "shared"
-                  ? `LETTER ${deliveryCode(p)}`
-                  : "DELIVERY 001"}
-              </span>
+              {ctx.kind === "shared" && (
+                <span className="delivery-id" id="delivery-id">
+                  편지 #{deliveryCode(p)}
+                </span>
+              )}
             </div>
-            {ctx.kind === "demo" && (
-              <button
-                id="my-location-chip"
-                type="button"
-                className={`loc-chip${loc.state === "ok" ? " is-ok" : ""}`}
-                onClick={retryLocate}
-                disabled={loc.state === "locating"}
-              >
-                <Icon name="locate" size={13} />
-                {loc.state === "ok"
-                  ? "내 위치에서 출발"
-                  : loc.state === "locating"
-                    ? "내 위치 찾는 중…"
-                    : "내 위치로 출발하기"}
-              </button>
-            )}
+            {ctx.kind === "demo" &&
+              ui.state !== "arrived" &&
+              !atMyLocation && (
+                <button
+                  id="my-location-chip"
+                  type="button"
+                  className={`loc-chip${loc.state === "ok" ? " is-ok" : ""}`}
+                  onClick={retryLocate}
+                  disabled={loc.state === "locating"}
+                >
+                  <Icon name="locate" size={13} />
+                  {loc.state === "ok"
+                    ? "내 위치에서 출발"
+                    : loc.state === "locating"
+                      ? "내 위치 찾는 중…"
+                      : "내 위치로 출발하기"}
+                </button>
+              )}
           </header>
       )}
 
@@ -1094,8 +1132,6 @@ export default function App() {
               <Icon name={theme === "dark" ? "sun" : "moon"} size={21} />
             </button>
           </nav>
-
-          <div className="rm-toast-host" aria-live="polite" />
 
           <div className="bottom-area">
             <div className="bottom-stack">
@@ -1321,6 +1357,7 @@ export default function App() {
         open={sheet === "mailbox"}
         mailbox={mailbox}
         onClose={() => setSheet(null)}
+        onDelete={deleteFromMailbox}
         onOpen={(entry) => {
           setSheet(null);
           navigateTo(entry.url);
@@ -1332,7 +1369,7 @@ export default function App() {
         text={toast.text}
         position="bottom"
         duration={2800}
-        onClose={() => setToast((current) => ({ ...current, open: false }))}
+        onClose={closeToast}
       />
     </div>
   );

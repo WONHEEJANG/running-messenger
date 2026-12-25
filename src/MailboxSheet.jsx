@@ -1,7 +1,13 @@
 import { BottomSheet } from "@toss/tds-mobile";
 import Icon from "./icons.jsx";
 
-export default function MailboxSheet({ open, mailbox, onClose, onOpen }) {
+export default function MailboxSheet({
+  open,
+  mailbox,
+  onClose,
+  onOpen,
+  onDelete,
+}) {
   return (
     <BottomSheet
       open={open}
@@ -37,7 +43,7 @@ export default function MailboxSheet({ open, mailbox, onClose, onOpen }) {
         ) : (
           <ul id="mailbox-list" className="mailbox-list">
             {mailbox.map((item, index) => (
-              <li key={item.id}>
+              <li key={item.id} className="mailbox-row">
                 <button
                   type="button"
                   className="mailbox-item"
@@ -57,6 +63,15 @@ export default function MailboxSheet({ open, mailbox, onClose, onOpen }) {
                   <span className="mailbox-arrow">
                     <Icon name="chevron" size={18} />
                   </span>
+                </button>
+                <button
+                  type="button"
+                  className="mailbox-delete"
+                  data-index={index}
+                  aria-label={`${item.title} 삭제`}
+                  onClick={() => onDelete?.(item.id)}
+                >
+                  <Icon name="trash" size={18} />
                 </button>
               </li>
             ))}

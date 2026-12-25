@@ -86,6 +86,21 @@ export default function ComposeSheet({
     return undefined;
   }, [open]);
 
+  // 검증 오류가 나면 오류 문구를 화면 안으로 끌어온다.
+  useEffect(() => {
+    if (!open || !compose?.error) return;
+    const el = document.getElementById("compose-error");
+    el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [open, compose?.error]);
+
+  // 장소 검색 결과가 나오면 목록이 바로 보이게 스크롤한다.
+  useEffect(() => {
+    if (!open || !compose?.results?.length) return;
+    document
+      .getElementById("c-results")
+      ?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [open, compose?.results?.length]);
+
   useEffect(
     () => () => {
       abortSearch();
@@ -679,7 +694,6 @@ export default function ComposeSheet({
                   updateCompose({ timeMode: value, error: "" })
                 }
                 size="small"
-                alignment="fluid"
               >
                 {TIME_MODES.map((mode) => (
                   <SegmentedControl.Item key={mode.id} value={mode.id}>

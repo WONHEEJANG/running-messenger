@@ -59,3 +59,14 @@ export function clearMailbox(storage = globalThis.localStorage) {
     // ignore
   }
 }
+
+export function removeMailboxEntry(id, storage = globalThis.localStorage) {
+  if (!storage) return loadMailbox(storage);
+  const next = loadMailbox(storage).filter((item) => item.id !== id);
+  try {
+    storage.setItem(MAILBOX_KEY, JSON.stringify(next));
+  } catch {
+    // 저장 공간을 쓸 수 없으면 메모리 목록만 돌려준다.
+  }
+  return next;
+}

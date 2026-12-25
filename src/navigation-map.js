@@ -224,7 +224,8 @@ export async function createNavigationMap(
   };
   const padding = () => ({
     top: Math.round(container.clientHeight * 0.27),
-    bottom: 0,
+    // 전령이 화면 아래쪽(저작권 문구·플로팅 버튼)에 겹치지 않게 추적 시점을 조금 올린다.
+    bottom: 88,
     left: 0,
     right: 0,
   });

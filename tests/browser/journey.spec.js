@@ -45,7 +45,56 @@ async function mobileContext(browser, { geo = SEOUL, initScript } = {}) {
       : {}),
   });
   if (initScript) await context.addInitScript(initScript);
+  await stubNominatim(context);
   return context;
+}
+
+// 역지오코딩·장소 검색은 외부 공개 서버라 응답이 바뀔 수 있다. 이름 테스트가 흔들리지 않도록 고정한다.
+async function stubNominatim(context) {
+  await context.route("https://nominatim.openstreetmap.org/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/reverse")) {
+      const lat = Number(url.searchParams.get("lat"));
+      const lon = Number(url.searchParams.get("lon"));
+      let payload = { name: "", address: { quarter: "중구" } };
+      if (
+        Math.abs(lat - SEOUL.latitude) < 0.00005 &&
+        Math.abs(lon - SEOUL.longitude) < 0.00005
+      )
+        payload = { name: "서울역광장", address: { quarter: "봉래동2가" } };
+      else if (
+        Math.abs(lat - JEJU.latitude) < 0.0005 &&
+        Math.abs(lon - JEJU.longitude) < 0.0005
+      )
+        payload = { name: "용담삼동", address: { quarter: "용담삼동" } };
+      else if (lat > 37.54 && lat < 37.60 && lon > 126.95 && lon < 127.0)
+        payload = { name: "", address: { quarter: "중구" } };
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      });
+      return;
+    }
+    if (url.pathname.startsWith("/search")) {
+      const q = url.searchParams.get("q") || "";
+      const results = q.includes("광화문")
+        ? [
+            {
+              name: "광화문",
+              display_name: "광화문, 종로구, 서울특별시",
+              lon: "126.9769",
+              lat: "37.5759",
+            },
+          ]
+        : [];
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(results),
+      });
+      return;
+    }
+    await route.fulfill({ contentType: "application/json", body: "{}" });
+  });
 }
 
 async function loaded(page) {
@@ -82,6 +131,10 @@ test("모바일 390×844: 실제 위치 자동 반영·실지도·3D 전령·재
   expect(initial.origin).toBe("서울역광장");
   expect(initial.destination).toBe("경복궁");
   expect(initial.originCoord).toEqual([126.9707, 37.5547]);
+  // 이미 내 위치에서 출발하고 있으므로 '내 위치에서 출발' 칩은 보이지 않는다.
+  await expect(page.locator("#my-location-chip")).toHaveCount(0);
+  // 데모 편지에는 영어 장식 번호(DELIVERY 001)를 남기지 않는다.
+  await expect(page.locator("#delivery-id")).toHaveCount(0);
   expect(initial.characterHeight).toBeGreaterThan(70);
   expect(initial.characterHeight).toBeLessThan(115);
   expect(initial.characterScreen.y / 844).toBeGreaterThan(0.58);
@@ -267,7 +320,7 @@ test("편지 쓰기(TDS 바텀시트) → 링크 → 받는 사람 실시간 화
   );
   await expect(page.locator("#c-origin-name")).toHaveText("경복궁");
   await expect(page.locator("#c-dest-name")).toHaveText("서울역광장");
-  await page.locator(".sheet-close").tap();
+  await page.getByRole("button", { name: "편지 쓰기 닫기" }).tap();
   await expect(page.locator("#c-origin-name")).toBeHidden();
 
   // 우편함: 받은 편지 1통 + 보낸 편지 1통
@@ -378,7 +431,7 @@ test("제주 좌표: 내 위치가 출발지로 자동 반영되고 장거리 �
   expect(jeju.zoom).toBeLessThan(12);
   expect(jeju.characterHeight).toBeGreaterThan(18);
   await expect(page.locator("#route-from")).toHaveText(jeju.origin);
-  await expect(page.locator("#my-location-chip")).toHaveText("내 위치에서 출발");
+  await expect(page.locator("#my-location-chip")).toHaveCount(0);
 
   expect(errors).toEqual([]);
   expect(local404).toEqual([]);
@@ -519,6 +572,7 @@ test("데스크톱 1280×720: 실지도·3D 전령과 반응형 HUD", async ({
     geolocation: SEOUL,
     permissions: ["geolocation"],
   });
+  await stubNominatim(context);
   const page = await context.newPage();
   const { errors, local404 } = watch(page);
   await loaded(page);
@@ -540,6 +594,120 @@ test("데스크톱 1280×720: 실지도·3D 전령과 반응형 HUD", async ({
   await expect.poll(async () => (await state(page)).mode).toBe("overview");
   await page.locator("#overview").click();
   await expect.poll(async () => (await state(page)).mode).toBe("following");
+
+  expect(errors).toEqual([]);
+  expect(local404).toEqual([]);
+  await context.close();
+});
+
+test("편지 쓰기 검증 오류가 스크롤 없이 보이고 속도 선택은 한 줄로 고르게 들어간다", async ({
+  browser,
+}) => {
+  const context = await mobileContext(browser);
+  const page = await context.newPage();
+  const { errors, local404 } = watch(page);
+  await loaded(page);
+
+  await page.locator("#compose-open").tap();
+  await expect(page.locator("#c-origin-name")).toBeVisible();
+  await page.getByRole("button", { name: "공유 링크 만들기" }).tap();
+  await expect(page.locator("#compose-error")).toHaveText(
+    "보내는 사람 이름을 적어주세요.",
+  );
+  await expect(page.locator("#compose-error")).toBeInViewport();
+
+  // 이동 속도 5개 항목이 줄바꿈 없이 같은 너비로 한 줄에 들어간다.
+  const items = await page.locator(".time-picker label").evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      const text = el.querySelector("[role=text]")?.getBoundingClientRect();
+      return {
+        width: r.width,
+        height: r.height,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        textWidth: text?.width || 0,
+      };
+    }),
+  );
+  expect(items.length).toBe(5);
+  for (const item of items) {
+    expect(item.height).toBeLessThan(44);
+    expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth);
+    expect(item.textWidth).toBeLessThanOrEqual(item.width);
+  }
+  expect(Math.max(...items.map((i) => i.width)) - Math.min(...items.map((i) => i.width))).toBeLessThan(1);
+  const row = await page.locator(".time-picker label").evaluateAll((els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().top)),
+  );
+  expect(new Set(row).size).toBe(1);
+
+  // 본문 입력칸 좌우 패딩이 제목 입력칸과 정렬된다.
+  const align = await page.evaluate(() => {
+    const title = document.querySelector('input[placeholder="예: 제주 가는 길에"]').getBoundingClientRect();
+    const sub = document.querySelector(".compose-body .sheet-sub").getBoundingClientRect();
+    const ep = document.querySelector(".endpoint-card").getBoundingClientRect();
+    return { titleLeft: title.left, subLeft: sub.left, epLeft: ep.left };
+  });
+  expect(align.epLeft).toBeGreaterThanOrEqual(30);
+  expect(Math.abs(align.epLeft - 34)).toBeLessThan(2);
+  expect(Math.abs(align.subLeft - 34)).toBeLessThan(2);
+
+  expect(errors).toEqual([]);
+  expect(local404).toEqual([]);
+  await context.close();
+});
+
+test("우편함 편지 삭제와 토스트 자동 닫힘", async ({ browser }) => {
+  const context = await mobileContext(browser);
+  const page = await context.newPage();
+  const { errors, local404 } = watch(page);
+  await loaded(page);
+
+  await page.evaluate(() => {
+    const list = [0, 1, 2].map((i) => ({
+      id: `sent-${i}`,
+      direction: i % 2 ? "received" : "sent",
+      at: Date.now() - i * 1000,
+      sender: "원희",
+      recipient: "지영",
+      origin: "서울역광장",
+      dest: "경복궁",
+      title: `지울 편지 ${i}`,
+      url: `#m=abc${i}`,
+    }));
+    localStorage.setItem("running-messenger:mailbox:v1", JSON.stringify(list));
+  });
+  await page.locator("#mailbox-open").tap();
+  await expect(page.locator("#mailbox-list .mailbox-item")).toHaveCount(3);
+  const deleteButtons = page.locator("#mailbox-list .mailbox-delete");
+  const delBox = await deleteButtons.first().boundingBox();
+  expect(delBox.width).toBeGreaterThanOrEqual(44);
+  expect(delBox.height).toBeGreaterThanOrEqual(44);
+  await deleteButtons.first().tap();
+  await expect(page.locator("#mailbox-list .mailbox-item")).toHaveCount(2);
+  await expect(page.locator("#mailbox-list")).not.toContainText("지울 편지 0");
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("running-messenger:mailbox:v1") || "[]").length,
+    ),
+  ).toBe(2);
+  await page.locator("#mailbox-close").tap();
+  await expect(page.locator("#mailbox-list")).toBeHidden();
+
+  // 토스트는 잠시 뒤 스스로 닫힌다.
+  await page.locator("#recenter").tap();
+  const toast = page
+    .locator('#tds-mobile-portal-container div[aria-live="polite"]')
+    .filter({ hasText: "전령의 발걸음을 따라갑니다" })
+    .first();
+  await expect(toast).toBeVisible();
+  const toastBox = await toast.boundingBox();
+  expect(toastBox).toBeTruthy();
+  // 하단 바(진행 정보)를 가리지 않는다.
+  const barBox = await page.locator(".bottom-bar").boundingBox();
+  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(barBox.y);
+  await expect(toast).toHaveCount(0, { timeout: 6000 });
 
   expect(errors).toEqual([]);
   expect(local404).toEqual([]);

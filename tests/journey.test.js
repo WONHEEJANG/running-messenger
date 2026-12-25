@@ -86,6 +86,20 @@ test("direction instructions detect real turns and use shortest bearing rotation
     ).includes("left"),
   );
 });
+
+test("straight guidance measures distance to the next turn, not the destination", () => {
+  // 저장 경로: 96m(좌회전), 334m(좌회전), 704m(우회전)…
+  const straight = route.guidance(100);
+  assert.equal(straight.type, "straight");
+  assert.equal(straight.label, "직진");
+  // 직진 거리는 다음 회전(334m)까지 234m — 도착지까지 남은 4128m가 아니다.
+  assert.ok(Math.abs(straight.distance - 234.36) < 0.5);
+  assert.ok(straight.distance < route.distance - 100 - 3000);
+  // 다음 회전 180m 안쪽에 들어오면 회전 안내로 바뀐다.
+  const turn = route.guidance(300);
+  assert.equal(turn.type, "left");
+  assert.ok(Math.abs(turn.distance - 34.36) < 0.5);
+});
 test("malformed route data fails clearly instead of fabricating a real route", () => {
   for (const data of [
     undefined,

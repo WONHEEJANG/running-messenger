@@ -56,7 +56,17 @@ export function buildRoute(input) {
   const turns = [];
   for (let i = 1; i < bearings.length; i++) {
     const change = angleDifference(bearings[i - 1], bearings[i]);
-    if (Math.abs(change) > 38) turns.push({ meters: cumulative[i], change });
+    if (Math.abs(change) <= 38) continue;
+    // 같은 교차로에서 연달아 잡히는 미세 꺾임은 한 번만 안내한다.
+    const previous = turns.at(-1);
+    if (previous && cumulative[i] - previous.meters < 15) {
+      if (Math.abs(change) > Math.abs(previous.change)) {
+        previous.meters = cumulative[i];
+        previous.change = change;
+      }
+      continue;
+    }
+    turns.push({ meters: cumulative[i], change });
   }
   const route = {
     coordinates,
@@ -86,16 +96,20 @@ export function buildRoute(input) {
     guidance(meters) {
       if (meters >= distance)
         return { type: "arrived", label: "도착했어요", distance: 0 };
-      const turn = turns.find(
-        (t) => t.meters > meters + 3 && t.meters - meters < 180,
-      );
-      if (turn)
+      // 아직 지나지 않은 가장 가까운 회전을 찾는다.
+      const next = turns.find((t) => t.meters > meters + 3);
+      if (next && next.meters - meters < 180)
         return {
-          type: turn.change > 0 ? "right" : "left",
-          label: turn.change > 0 ? "오른쪽으로" : "왼쪽으로",
-          distance: turn.meters - meters,
+          type: next.change > 0 ? "right" : "left",
+          label: next.change > 0 ? "오른쪽으로" : "왼쪽으로",
+          distance: next.meters - meters,
         };
-      return { type: "straight", label: "직진", distance: distance - meters };
+      // 직진 안내의 거리는 남은 전체 거리가 아니라 다음 회전(없으면 도착지)까지의 거리다.
+      return {
+        type: "straight",
+        label: "직진",
+        distance: next ? next.meters - meters : distance - meters,
+      };
     },
   };
   return route;

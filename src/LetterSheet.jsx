@@ -27,7 +27,7 @@ export default function LetterSheet({
         <div className="sheet-head letter-head">
           <span className="delivered-label">
             <i />
-            DELIVERED WITH LOVE
+            도착한 편지
           </span>
           <button
             type="button"
