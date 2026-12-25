@@ -25,7 +25,7 @@ import Icon from "./icons.jsx";
 
 const PUBLIC_WEB_ORIGIN = "https://chatting-6339f.web.app";
 
-const TIME_SHORT = {
+export const TIME_SHORT = {
   preview: "미리보기",
   rt5: "5분",
   rt15: "15분",

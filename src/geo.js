@@ -46,6 +46,9 @@ export function reversePlaceName(item) {
     address.quarter ||
     address.neighbourhood ||
     address.suburb ||
+    address.village ||
+    address.town ||
+    address.hamlet ||
     address.city_district ||
     address.borough ||
     "";
@@ -59,7 +62,33 @@ export function reversePlaceName(item) {
   ).trim();
 }
 
-export async function searchPlaces(query, { signal, limit = 5 } = {}) {
+/**
+ * Nominatim display_name 은 "가장 좁은 곳 → 넓은 곳" 순서(예: 표선해수욕장, 표선동서로, …,
+ * 제주특별자치도, 대한민국)라 한국어 주소 순서(시·도 → 시·군·구 → 동·면)로 뒤집어 보여준다.
+ */
+function displayParts(item) {
+  const display = String(item?.display_name || "").trim();
+  if (!display) return [];
+  return display
+    .split(",")
+    .map((part) => part.trim().replace(/^\d{5}\s+/, ""))
+    .filter(Boolean)
+    .filter((part) => !/^\d{5}$/.test(part))
+    .filter((part) => !/^(대한민국|South Korea|Korea|Republic of Korea)$/i.test(part));
+}
+
+export function formatFullAddress(item) {
+  // 가장 넓은 행정구역(시·도)까지 남기려고 뒤쪽 5개를 쓴다.
+  return displayParts(item).slice(-5).reverse().join(" ");
+}
+
+export function formatSearchAddress(item, name) {
+  const parts = displayParts(item);
+  if (parts.length && name && parts[0] === name) parts.shift();
+  return parts.slice(0, 4).reverse().join(" ");
+}
+
+export async function searchPlaces(query, { signal, limit = 6 } = {}) {
   const q = query.trim();
   if (q.length < 2) return [];
   const url = `${NOMINATIM_BASE}/search?format=jsonv2&q=${encodeURIComponent(q)}&accept-language=ko&countrycodes=kr&limit=${limit}&addressdetails=0`;
@@ -69,11 +98,14 @@ export async function searchPlaces(query, { signal, limit = 5 } = {}) {
   const data = await response.json();
   if (!Array.isArray(data)) throw new Error("장소 검색 결과를 읽지 못했어요.");
   return data
-    .map((item) => ({
-      name: shortPlaceName(item, q),
-      full: String(item.display_name || item.name || q),
-      c: [Number(item.lon), Number(item.lat)],
-    }))
+    .map((item) => {
+      const name = shortPlaceName(item, q);
+      return {
+        name,
+        full: formatSearchAddress(item, name) || String(item.display_name || item.name || q),
+        c: [Number(item.lon), Number(item.lat)],
+      };
+    })
     .filter((place) => isValidCoordinate(place.c));
 }
 
@@ -82,6 +114,7 @@ export async function reversePlace(coord, { signal } = {}) {
   const fallback = {
     n: `지도에서 고른 곳 (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
     c: [lon, lat],
+    full: "",
   };
   try {
     const url = `${NOMINATIM_BASE}/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=ko&zoom=17`;
@@ -90,7 +123,11 @@ export async function reversePlace(coord, { signal } = {}) {
     const item = await response.json();
     const name = reversePlaceName(item) || shortPlaceName(item, "");
     if (!name) return fallback;
-    return { n: name, c: [lon, lat] };
+    return {
+      n: name,
+      c: [lon, lat],
+      full: formatFullAddress(item) || String(item.display_name || ""),
+    };
   } catch (error) {
     if (signal?.aborted) throw error;
     return fallback;

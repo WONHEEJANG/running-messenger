@@ -7,7 +7,7 @@ import { angleDifference } from "./journey.js";
 
 // 실제 벡터 지도 — TDS 라이트(Positron) 기본, 다크(Dark Matter) 전환 지원.
 // 스타일 연결 실패 시 OpenFreeMap 같은 테마로 폴백한다.
-const STYLE_URLS = {
+export const STYLE_URLS = {
   light: {
     primary: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
     fallback: "https://tiles.openfreemap.org/styles/positron",
@@ -19,7 +19,7 @@ const STYLE_URLS = {
 };
 
 // 지도 레이어 색 — TDS 토큰(라이트) / 야간 내비(다크)
-const THEME_PAINT = {
+export const THEME_PAINT = {
   light: {
     background: "#F2F4F6",
     landcover: "#E3EEE4",
@@ -64,6 +64,20 @@ const THEME_PAINT = {
   },
 };
 
+/** 테마 스타일 URL을 확인한다. Carto가 막히면 OpenFreeMap 대체 스타일을 쓴다. */
+export async function resolveThemeStyle(name) {
+  const key = name === "dark" ? "dark" : "light";
+  const primary = STYLE_URLS[key].primary;
+  try {
+    const check = await fetch(primary, { signal: AbortSignal.timeout(8000) });
+    if (!check.ok) throw new Error("style unavailable");
+    await check.json();
+    return { url: primary, fallback: false };
+  } catch {
+    return { url: STYLE_URLS[key].fallback, fallback: true };
+  }
+}
+
 // 긴 경로일수록 카메라를 넓게 보고 전령을 키워 화면에서 보이게 한다.
 function followProfile(distance) {
   if (distance >= 200000)
@@ -77,7 +91,7 @@ function followProfile(distance) {
   return { zoom: 17.8, pitch: 58, boost: 1 };
 }
 
-function applyTheme(map, themeName) {
+export function applyTheme(map, themeName) {
   const t = THEME_PAINT[themeName] || THEME_PAINT.light;
   const layers = map.getStyle()?.layers || [];
   for (const layer of layers) {
@@ -168,16 +182,9 @@ export async function createNavigationMap(
   const fallbackUsed = { light: false, dark: false };
   async function resolveStyle(name) {
     if (resolvedStyles[name]) return resolvedStyles[name];
-    const primary = STYLE_URLS[name].primary;
-    try {
-      const check = await fetch(primary, { signal: AbortSignal.timeout(8000) });
-      if (!check.ok) throw new Error("style unavailable");
-      await check.json();
-      resolvedStyles[name] = primary;
-    } catch {
-      resolvedStyles[name] = STYLE_URLS[name].fallback;
-      fallbackUsed[name] = true;
-    }
+    const resolved = await resolveThemeStyle(name);
+    resolvedStyles[name] = resolved.url;
+    if (resolved.fallback) fallbackUsed[name] = true;
     return resolvedStyles[name];
   }
 

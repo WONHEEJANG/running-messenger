@@ -167,6 +167,32 @@ test("v3: custom OSRM routes and curved fallback routes connect the chosen endpo
   assert.equal(isValidCoordinate([200, 10]), false);
 });
 
+test("v5: OSRM 자동차 예상 시간(초)을 경로에 붙이고, 없으면 붙이지 않는다", () => {
+  const origin = [126.9707, 37.5547];
+  const destination = [126.977, 37.5796];
+  const geometry = {
+    coordinates: [
+      [126.9707, 37.5547],
+      [126.974, 37.566],
+      [126.977, 37.5796],
+    ],
+  };
+  const withDuration = routeFromOsrm(
+    { code: "Ok", routes: [{ geometry, duration: 742.6, distance: 4202 }] },
+    origin,
+    destination,
+  );
+  assert.equal(withDuration.osrmDuration, 742.6);
+  const withoutDuration = routeFromOsrm(
+    { code: "Ok", routes: [{ geometry }] },
+    origin,
+    destination,
+  );
+  assert.equal(withoutDuration.osrmDuration, undefined);
+  const curved = makeCurvedRoute(origin, destination);
+  assert.equal(curved.osrmDuration, undefined);
+});
+
 test("v3: Journey custom speed and realtime elapsed sync", () => {
   const j = new JourneyV3(4000, 200);
   j.toggle();

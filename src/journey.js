@@ -143,7 +143,11 @@ export function routeFromOsrm(response, origin, destination) {
   ) {
     throw new Error("실제 배달 경로를 읽을 수 없습니다.");
   }
-  return buildRoute([origin, ...raw, destination]);
+  const route = buildRoute([origin, ...raw, destination]);
+  // OSRM 자동차 기준 예상 시간(초). 경로 계획 카드에 그대로 보여준다.
+  const seconds = Number(response?.routes?.[0]?.duration);
+  if (Number.isFinite(seconds) && seconds > 0) route.osrmDuration = seconds;
+  return route;
 }
 export function makeCurvedRoute(origin, destination, count = 30) {
   if (!isValidCoordinate(origin) || !isValidCoordinate(destination))
